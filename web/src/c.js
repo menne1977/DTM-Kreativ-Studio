@@ -19,15 +19,15 @@ stage.addEventListener('pointerdown',e=>{
 });
 stage.addEventListener('pointermove',e=>{
  if(!hasDoc())return;const p=evP(e);
- if(e.pointerType!=='touch'){S.cursor={x:p.x,y:p.y};if(!act&&!GEST)dirty()}
+ if(e.pointerType!=='touch'&&BRUSHY.has(S.tool))setCursor(p);
  const q=PT.get(e.pointerId);if(!q)return;q.sx=p.sx;q.sy=p.sy;
  if(GEST){moveGesture();return}
  if(!act||act.id!==e.pointerId)return;
- if(act.kind==='pan'){S.vx=act.vx+p.sx-act.sx;S.vy=act.vy+p.sy-act.sy;dirty();return}
+ if(act.kind==='pan'){S.vx=act.vx+p.sx-act.sx;S.vy=act.vy+p.sy-act.sy;interact();dirty();return}
  if(longT&&Math.hypot(p.sx-act.p0.sx,p.sy-act.p0.sy)>8){clearTimeout(longT);longT=null}
  const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
  for(const ce of (evs.length?evs:[e]))toolMove(evP(ce),e);
- if(e.pointerType==='touch')S.cursor={x:p.x,y:p.y};
+ if(e.pointerType==='touch'&&BRUSHY.has(S.tool))setCursor(p);
 });
 function ptrUp(e){
  const q=PT.get(e.pointerId);if(!q)return;PT.delete(e.pointerId);if(e.pointerType==='pen')penDown=false;
@@ -35,18 +35,18 @@ function ptrUp(e){
  if(act&&act.id===e.pointerId){clearTimeout(longT);longT=null;
   if(act.kind==='pan'){act=null;return}
   toolUp(evP(e),e);act=null}
- if(e.pointerType==='touch'){S.cursor=null;dirty()}
+ if(e.pointerType==='touch')setCursor(null);
 }
 stage.addEventListener('pointerup',ptrUp);stage.addEventListener('pointercancel',ptrUp);
-stage.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!act){S.cursor=null;dirty()}});
+stage.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!act)setCursor(null)});
 stage.addEventListener('wheel',e=>{if(!hasDoc())return;e.preventDefault();stageRect=stage.getBoundingClientRect();const sx=e.clientX-stageRect.left,sy=e.clientY-stageRect.top;if(e.ctrlKey||!e.shiftKey&&Math.abs(e.deltaY)>0&&!e.deltaX){zoomAt(Math.exp(-e.deltaY*0.0018),sx,sy)}else{S.vx-=e.deltaX;S.vy-=e.deltaY;dirty()}},{passive:false});
 function startGesture(t){const[a,b]=t;const cx0=(a.sx+b.sx)/2,cy0=(a.sy+b.sy)/2;const d=Math.hypot(a.sx-b.sx,a.sy-b.sy)||1;const ang=Math.atan2(b.sy-a.sy,b.sx-a.sx);
  GEST={t0:Date.now(),n:t.length,max:t.length,moved:0,cx0,cy0,d0:d,a0:ang,z0:S.zoom,vx0:S.vx,vy0:S.vy,doc:s2d(cx0,cy0),tf:null};
  if(S.tool==='move'&&TF.on){const poly=tfCorners();if(inPoly({x:cx0,y:cy0},poly))GEST.tf={s:TF.s,r:TF.r,tx:TF.tx,ty:TF.ty}}}
 function moveGesture(){const t=[...PT.values()].filter(v=>v.type!=='pen');if(t.length<2)return;GEST.max=Math.max(GEST.max,t.length);const[a,b]=t;const cx0=(a.sx+b.sx)/2,cy0=(a.sy+b.sy)/2;const d=Math.hypot(a.sx-b.sx,a.sy-b.sy)||1;
  GEST.moved=Math.max(GEST.moved,Math.hypot(cx0-GEST.cx0,cy0-GEST.cy0),Math.abs(d-GEST.d0));
- if(GEST.tf){TF.s=clamp(GEST.tf.s*d/GEST.d0,0.01,50);TF.r=GEST.tf.r+Math.atan2(b.sy-a.sy,b.sx-a.sx)-GEST.a0;TF.tx=GEST.tf.tx+(cx0-GEST.cx0)/S.zoom;TF.ty=GEST.tf.ty+(cy0-GEST.cy0)/S.zoom;tfApply();return}
- S.zoom=clamp(GEST.z0*d/GEST.d0,0.02,32);S.vx=cx0-GEST.doc.x*S.zoom;S.vy=cy0-GEST.doc.y*S.zoom;updZoom();dirty()}
+ if(GEST.tf){interact();TF.s=clamp(GEST.tf.s*d/GEST.d0,0.01,50);TF.r=GEST.tf.r+Math.atan2(b.sy-a.sy,b.sx-a.sx)-GEST.a0;TF.tx=GEST.tf.tx+(cx0-GEST.cx0)/S.zoom;TF.ty=GEST.tf.ty+(cy0-GEST.cy0)/S.zoom;tfApply();return}
+ S.zoom=clamp(GEST.z0*d/GEST.d0,0.02,32);S.vx=cx0-GEST.doc.x*S.zoom;S.vy=cy0-GEST.doc.y*S.zoom;updZoom();interact();dirty()}
 function endGesture(){const g=GEST;GEST=null;for(const k of [...PT.keys()]){if(PT.get(k).type!=='pen')PT.delete(k)}
  if(g.tf)renderOpts();
  if(CFG.gestures&&Date.now()-g.t0<320&&g.moved<14){if(g.max===2)undo();else if(g.max>=3)redo()}}
@@ -71,19 +71,19 @@ function toolDown(p,e){
   case'fill':doFill(p);act.kind='none';return;
   case'drop':{const c=sampleColor(p.x,p.y);if(c)setColor(c);act.kind='dropping';return}
   case'text':act.kind='none';textDialog(p);return;
-  case'shape':tfCommit();shapeDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;return;
-  case'grad':tfCommit();gradDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;return;
+  case'shape':tfCommit();shapeDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
+  case'grad':tfCommit();gradDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
  }
 }
 function toolMove(p,e){
  if(!act)return;switch(act.kind){
   case'stroke':strokeMove(p);return;
-  case'move':{if(act.mode==='drag'){TF.tx=act.tx+(p.sx-act.p0.sx)/S.zoom;TF.ty=act.ty+(p.sy-act.p0.sy)/S.zoom}else if(act.mode==='scale'){const c=tfCenterS();TF.s=clamp(act.s0*Math.hypot(p.sx-c.x,p.sy-c.y)/act.d0,0.01,50)}else if(act.mode==='rot'){const c=tfCenterS();let r=act.r0+Math.atan2(p.sy-c.y,p.sx-c.x)-act.a0;const st=Math.PI/12;if(Math.abs(r/st-Math.round(r/st))<0.08)r=Math.round(r/st)*st;TF.r=r}tfApply();return}
+  case'move':{if(act.mode==='drag'){TF.tx=act.tx+(p.sx-act.p0.sx)/S.zoom;TF.ty=act.ty+(p.sy-act.p0.sy)/S.zoom}else if(act.mode==='scale'){const c=tfCenterS();TF.s=clamp(act.s0*Math.hypot(p.sx-c.x,p.sy-c.y)/act.d0,0.01,50)}else if(act.mode==='rot'){const c=tfCenterS();let r=act.r0+Math.atan2(p.sy-c.y,p.sx-c.x)-act.a0;const st=Math.PI/12;if(Math.abs(r/st-Math.round(r/st))<0.08)r=Math.round(r/st)*st;TF.r=r}interact();tfApply();return}
   case'rsel':case'esel':selDraft.x1=p.x;selDraft.y1=p.y;dirty();return;
   case'lasso':{const l=selDraft.pts[selDraft.pts.length-1];if(Math.hypot(p.x-l.x,p.y-l.y)*S.zoom>3)selDraft.pts.push({x:p.x,y:p.y});dirty();return}
   case'dropping':{const c=sampleColor(p.x,p.y);if(c)setColor(c,true);return}
-  case'shape':shapeDraft.x1=p.x;shapeDraft.y1=p.y;SC.x.clearRect(0,0,S.w,S.h);drawShape(SC.x,TO.shape,shapeDraft.x0,shapeDraft.y0,p.x,p.y);dirty();return;
-  case'grad':gradDraft.x1=p.x;gradDraft.y1=p.y;SC.x.clearRect(0,0,S.w,S.h);drawGrad(SC.x,TO.grad,gradDraft);dirty();return;
+  case'shape':shapeDraft.x1=p.x;shapeDraft.y1=p.y;SC.x.clearRect(0,0,S.w,S.h);drawShape(SC.x,TO.shape,shapeDraft.x0,shapeDraft.y0,p.x,p.y);interact();dirtyComp(0,0,S.w,S.h);return;
+  case'grad':gradDraft.x1=p.x;gradDraft.y1=p.y;SC.x.clearRect(0,0,S.w,S.h);drawGrad(SC.x,TO.grad,gradDraft);interact();dirtyComp(0,0,S.w,S.h);return;
  }
 }
 function toolUp(p,e){
@@ -176,7 +176,7 @@ let HSV=[0,0,0];
 function curC(){return S.editBg?S.bg:S.fg}
 function setColor(c,noRecent){const t=S.editBg?S.bg:S.fg;t[0]=c[0];t[1]=c[1];t[2]=c[2];if(c[3]!=null)t[3]=c[3];HSV=rgb2hsv(t[0],t[1],t[2]);updColorUI()}
 function swapColors(){const a=S.fg;S.fg=S.bg;S.bg=a;HSV=rgb2hsv(...curC().slice(0,3));updColorUI()}
-function addRecent(c){const hx=toHex(c);S.recent=S.recent.filter(x=>x!==hx);S.recent.unshift(hx);S.recent.length=Math.min(S.recent.length,12);renderRecent();try{localStorage.setItem('dtmstudio.recent',JSON.stringify(S.recent))}catch(e){}}
+function addRecent(c){const hx=toHex(c);if(S.recent[0]===hx)return;S.recent=S.recent.filter(x=>x!==hx);S.recent.unshift(hx);S.recent.length=Math.min(S.recent.length,12);renderRecent();try{localStorage.setItem('dtmstudio.recent',JSON.stringify(S.recent))}catch(e){}}
 const PAL=['#000000','#3c3c3c','#7a7a7a','#b8b8b8','#ffffff','#7a3b16','#e01e37','#ff6b35','#ffb703','#ffe45e','#8ac926','#2a9d8f','#0081a7','#3a86ff','#4361ee','#7b2cbf','#c77dff','#ff5d8f','#ffc8dd','#f4d6b0','#d9a066','#2d6a4f','#023047','#1d3557'];
 function buildColor(){
  const sv=$('#svC'),hue=$('#hueC'),al=$('#alphaC');

@@ -78,6 +78,7 @@ function stamp(type,size,hard,col){
 /* ===================== Malmotor ===================== */
 const STR={last:null,sm:null,rem:0,pen:false,pts:0,t0:0,direct:false,undoE:null,snap:null,angle:0};
 const CLONE={src:null,off:null,setting:false};
+const TMP={};function tmpC(k,s){let c=TMP[k];if(!c){c=TMP[k]=mk(s,s)}if(c.width!==s||c.height!==s){c.width=s;c.height=s}else{const g=cx(c);g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.clearRect(0,0,s,s)}return c}
 function curColor(){return S.fg}
 function sizeFor(p,base){const o=TO[S.tool];let s=base;if(STR.pen&&CFG.pressSize){const mn=(S.tool==='brush'&&preset().minS)||0.15;s=base*(mn+(1-mn)*p.pr)}return Math.max(0.5,s)}
 function alphaFor(p,base){return(STR.pen&&CFG.pressOpacity)?base*(0.1+0.9*p.pr):base}
@@ -87,12 +88,12 @@ function strokeBegin(p,isPen){
  SC.x.setTransform(1,0,0,1,0,0);SC.x.globalAlpha=1;SC.x.globalCompositeOperation='source-over';SC.x.clearRect(0,0,S.w,S.h);
  if(STR.direct){STR.undoE=pxE(l.c)}
  if(S.tool==='clone'){if(!CLONE.src){toast('Erst Quelle setzen (Knopf „Quelle setzen“ und tippen)');return false}STR.snap=cloneC(l.c);if(!CLONE.off||!TO.clone.aligned)CLONE.off={x:CLONE.src.x-p.x,y:CLONE.src.y-p.y}}
- strokeOn=!STR.direct;dabAt(p);dirty();return true;
+ STR.bb=null;strokeOn=!STR.direct;if(strokeOn)composeInit();interact();dirty();dabAt(p);return true;
 }
 function strokeMove(p){
  const o=TO[S.tool];const k=1-clamp(o.smooth||0,0,0.95)*0.92;
  STR.sm.x+= (p.x-STR.sm.x)*k;STR.sm.y+=(p.y-STR.sm.y)*k;STR.sm.pr+= (p.pr-STR.sm.pr)*0.5;
- seg(STR.last,{...STR.sm});STR.last={...STR.sm};dirty();
+ seg(STR.last,{...STR.sm});STR.last={...STR.sm};interact();
 }
 function strokeEnd(p){if(p){seg(STR.last,p)}commitStroke()}
 function seg(a,b){
@@ -105,7 +106,7 @@ function seg(a,b){
 }
 function dabAt(p){dab1(p);if(S.sym){dab1({x:S.w-p.x,y:p.y,pr:p.pr},true)}STR.pts++}
 function dab1(p,mir){
- const t=S.tool,o=TO[t],g=SC.x;const sz=sizeFor(p,o.size||10);
+ const t=S.tool,o=TO[t],g=SC.x;const sz=sizeFor(p,o.size||10);{const R=sz*0.8+3;STR.bb=uni(STR.bb,p.x-R,p.y-R,p.x+R,p.y+R);if(STR.direct)dirtyDoc(p.x-R,p.y-R,p.x+R,p.y+R);else dirtyComp(p.x-R,p.y-R,p.x+R,p.y+R)}
  if(t==='brush'){const pr=preset();let a=alphaFor(p,o.flow);const col=curColor();
   if(pr.type==='spray'){g.fillStyle=rgbStr(col,1);const n=Math.max(3,sz*0.6|0);g.globalAlpha=clamp(a,0,1);for(let i=0;i<n;i++){const ang=Math.random()*6.283,rr=Math.sqrt(Math.random())*sz/2;g.fillRect(p.x+Math.cos(ang)*rr,p.y+Math.sin(ang)*rr,Math.max(1,sz/40),Math.max(1,sz/40))}g.globalAlpha=1;return}
   const st=stamp(pr.type,sz*(pr.jit?(1-pr.jit/2+Math.random()*pr.jit):1),o.hard,col);
@@ -115,10 +116,10 @@ function dab1(p,mir){
  if(t==='pencil'){const st=stamp('round',sz,1,curColor());g.globalAlpha=alphaFor(p,0.85+Math.random()*0.15);g.drawImage(st,p.x-st.width/2,p.y-st.height/2);g.globalAlpha=1;return}
  if(t==='eraser'){const st=stamp('round',sz,o.hard,[0,0,0]);g.globalAlpha=alphaFor(p,1);g.drawImage(st,p.x-st.width/2,p.y-st.height/2);g.globalAlpha=1;return}
  if(t==='dodge'||t==='burn'){const st=stamp('round',sz,0.2,t==='dodge'?[255,255,255]:[0,0,0]);g.globalAlpha=alphaFor(p,0.25);g.drawImage(st,p.x-st.width/2,p.y-st.height/2);g.globalAlpha=1;return}
- if(t==='clone'){const off=CLONE.off;const sx=p.x+(mir?-off.x:off.x),sy=p.y+off.y;const s=Math.ceil(sz)+2;const tmp=mk(s,s),tg=cx(tmp);tg.drawImage(STR.snap,sx-s/2,sy-s/2,s,s,0,0,s,s);tg.globalCompositeOperation='destination-in';tg.drawImage(stamp('round',sz,o.hard,[0,0,0]),0,0,s,s);g.globalAlpha=alphaFor(p,1);g.drawImage(tmp,p.x-s/2,p.y-s/2);g.globalAlpha=1;return}
- if(t==='smudge'||t==='blur'){const l=AL(),lg=l.x;const s=Math.ceil(sz)+2;const tmp=mk(s,s),tg=cx(tmp);
+ if(t==='clone'){const off=CLONE.off;const sx=p.x+(mir?-off.x:off.x),sy=p.y+off.y;const s=Math.ceil(sz)+2;const tmp=tmpC('cl',s),tg=cx(tmp);tg.drawImage(STR.snap,sx-s/2,sy-s/2,s,s,0,0,s,s);tg.globalCompositeOperation='destination-in';tg.drawImage(stamp('round',sz,o.hard,[0,0,0]),0,0,s,s);tg.globalCompositeOperation='source-over';g.globalAlpha=alphaFor(p,1);g.drawImage(tmp,p.x-s/2,p.y-s/2);g.globalAlpha=1;return}
+ if(t==='smudge'||t==='blur'){const l=AL(),lg=l.x;const s=Math.ceil(sz)+2;const tmp=tmpC('sm',s),tg=cx(tmp);
   if(t==='smudge'){const lp=STR.lastDab||p;tg.drawImage(l.c,lp.x-s/2,lp.y-s/2,s,s,0,0,s,s)}
-  else{const q=Math.max(2,Math.round(s/8));const sm=mk(q,q);const sg=cx(sm);sg.imageSmoothingQuality='high';sg.drawImage(l.c,p.x-s/2,p.y-s/2,s,s,0,0,q,q);tg.imageSmoothingQuality='high';tg.drawImage(sm,0,0,s,s)}
+  else{const q=Math.max(2,Math.round(s/8));const sm=tmpC('bq',q);const sg=cx(sm);sg.imageSmoothingQuality='high';sg.drawImage(l.c,p.x-s/2,p.y-s/2,s,s,0,0,q,q);tg.imageSmoothingQuality='high';tg.drawImage(sm,0,0,s,s)}
   tg.globalCompositeOperation='destination-in';tg.drawImage(stamp('round',sz,0.1,[0,0,0]),0,0,s,s);
   if(S.sel){tg.globalCompositeOperation='destination-in';tg.drawImage(S.sel.m,p.x-s/2,p.y-s/2,s,s,0,0,s,s)}
   lg.save();lg.globalAlpha=alphaFor(p,o.str);if(l.lockA)lg.globalCompositeOperation='source-atop';lg.drawImage(tmp,p.x-s/2,p.y-s/2);lg.restore();if(!mir)STR.lastDab={x:p.x,y:p.y};return}
@@ -127,7 +128,7 @@ function commitStroke(){
  const l=AL();STR.lastDab=null;
  if(STR.direct){if(STR.undoE)pushU([STR.undoE]);STR.undoE=null;afterStroke();return}
  if(!strokeOn)return;strokeOn=false;
- const t=S.tool,o=TO[t]||{};pushU([pxE(l.c)]);
+ const t=S.tool,o=TO[t]||{};pushU([pxE(l.c,STR.bb)]);
  if(S.sel){SC.x.globalCompositeOperation='destination-in';SC.x.drawImage(S.sel.m,0,0);SC.x.globalCompositeOperation='source-over'}
  const g=l.x;g.save();
  if(t==='dodge'||t==='burn'){SC.x.globalCompositeOperation='destination-in';SC.x.drawImage(l.c,0,0);g.globalAlpha=1;g.globalCompositeOperation='soft-light';g.drawImage(SC.c,0,0);g.globalAlpha=Math.max(0,o.op-0.35);if(g.globalAlpha>0)g.drawImage(SC.c,0,0)}
@@ -135,7 +136,7 @@ function commitStroke(){
  g.restore();SC.x.clearRect(0,0,S.w,S.h);afterStroke();
 }
 function cancelStroke(){strokeOn=false;SC.x.clearRect(0,0,S.w,S.h);if(STR.direct&&STR.undoE){applyE([STR.undoE]);STR.undoE=null}dirty()}
-function afterStroke(){S.changed=true;updUndoBtns();thumbs();dirty();updDocInfo();if(S.tool==='brush'||S.tool==='pencil')addRecent(S.fg)}
+function afterStroke(){S.changed=true;updUndoBtns();thumbs();interact();dirty();updDocInfo();if(S.tool==='brush'||S.tool==='pencil')addRecent(S.fg)}
 
 /* ===================== Flutfüllung ===================== */
 function floodRegion(d,w,h,x0,y0,tol,contig){
