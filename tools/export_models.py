@@ -22,7 +22,7 @@ class SRVGGNetCompact(nn.Module):
         return out + F.interpolate(x, scale_factor=self.upscale, mode='nearest')
 
 BASE = 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/'
-MODELS = {'foto': ('realesr-general-x4v3', 32), 'foto_entrauscht': ('realesr-general-wdn-x4v3', 32), 'zeichnung': ('realesr-animevideov3', 16)}
+MODELS = {'foto': ('realesr-general-x4v3', 32), 'foto_details': ('realesr-general-wdn-x4v3', 32), 'zeichnung': ('realesr-animevideov3', 16)}
 out_dir = os.path.join(os.path.dirname(__file__), '..', 'app', 'src', 'main', 'assets', 'models')
 os.makedirs(out_dir, exist_ok=True)
 for name, (file, nconv) in MODELS.items():

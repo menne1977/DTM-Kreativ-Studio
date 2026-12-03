@@ -22,6 +22,36 @@
    [['Abbrechen'],['Öffnen',async()=>{if(!sel.size){toast('Keine Seite gewählt');return false}const pages=[...sel].sort((a,b)=>a-b);const files=[];
     await busy('PDF-Seiten werden berechnet…',async()=>{for(const p of pages){$('#busyTxt').textContent='Seite '+(p+1)+' wird berechnet…';await sleep(20);const url=A.pdfPage(p,o.dpi,0.93);if(!url||url.startsWith('ERR'))throw new Error(url||'Seite nicht lesbar');const b=await (await fetch(url)).blob();files.push(new File([b],name.replace(/\.pdf$/i,'')+' S'+(p+1)+'.jpg',{type:'image/jpeg'}))}});
     if(files.length){await loadImages(files,o.mode);if(o.mode!=='layers')S.dpi=o.dpi;updDocInfo()}},'pri']]);upd()}
+
+ // ---------- KI-Hochskalieren (Real-ESRGAN in der App) ----------
+ MENUS['Bild'].splice(3,0,['🤖 KI-Hochskalieren (wie Pixelmator)…',()=>aiDialog()]);
+ const _fm=filterMenu;filterMenu=function(){const a=_fm();const i=a.findIndex(x=>Array.isArray(x)&&/^HD-Hochskalieren/.test(x[0]));a.splice(i+1,0,['🤖 KI-Hochskalieren…',()=>aiDialog()]);return a};
+ const AI={job:0,cb:null};
+ const fmtEta=s=>s<60?Math.max(1,Math.round(s))+' s':Math.round(s/60)+' min';
+ window.onAiProgress=function(id,done,total,eta){if(id!==AI.job)return;$('#busyTxt').textContent='KI rechnet… '+done+' / '+total+' Kacheln'+(eta>0?' · noch ca. '+fmtEta(eta):'')};
+ window.onAiDone=function(id,res){if(id!==AI.job||!AI.cb)return;const cb=AI.cb;AI.cb=null;cb(String(res))};
+ $('#busyCancel').onclick=()=>{try{A&&A.aiCancel()}catch(e){}};
+ async function aiRun(canvas,model,scale){const b64=await blobToB64(await canvasBlob(canvas,'image/png'));return new Promise((res,rej)=>{AI.job++;const id=AI.job;AI.cb=r=>{if(r.startsWith('ERR'))rej(new Error(r.slice(4)||'KI-Fehler'));else res(r)};const r=A.aiStart(b64,model,scale,id);if(r!=='OK'){AI.cb=null;rej(new Error(r))}})}
+ async function urlToImg(url){return fileToImg(await (await fetch(url)).blob())}
+ window.aiDialog=function(){
+  if(!A||!A.aiStart){modal('🤖 KI-Hochskalieren',[H('div',{},'Die KI-Verbesserung läuft nur in der DTM-Kreativ-Studio-App (APK). Im HTML-Viewer nutze Bild → HD-Hochskalieren.')],[['OK',null,'pri']]);return}
+  const l=AL();if(!l)return;const o={model:'foto',scale:2};let maxPx=16e6;try{maxPx=+A.aiMaxPixels()||maxPx}catch(e){}
+  const info=H('div',{style:'color:var(--dim)'});
+  const upd=()=>{const w=S.w*o.scale,h=S.h*o.scale,t=Math.ceil(S.w/128)*Math.ceil(S.h/128);info.innerHTML='Neu: <b>'+w+' × '+h+' px</b> · '+t+' Kacheln'+(w*h>maxPx?' – <span style="color:var(--danger)">zu groß für dieses Gerät (max. '+(maxPx/1e6).toFixed(0)+' MP). Wähle 2× oder schneide vorher zu.</span>':'')};
+  const pvA=mk(4,4),pvB=mk(4,4);
+  const box=(c,t)=>H('div',{},H('div',{class:'prev',style:'aspect-ratio:1/1'},c),H('div',{style:'text-align:center;font-size:12px;color:var(--dim);margin-top:4px'},t));
+  const crop=()=>{const s=Math.min(96,S.w,S.h);let cx0=S.w/2,cy0=S.h/2;if(S.sel){const b=S.sel.bb;cx0=b.x+b.w/2;cy0=b.y+b.h/2}const x=clamp(Math.round(cx0-s/2),0,S.w-s),y=clamp(Math.round(cy0-s/2),0,S.h-s);const c=mk(s,s);cx(c).drawImage(l.c,x,y,s,s,0,0,s,s);return c};
+  const pvBtn=H('button',{onclick:async()=>{const c=crop();pvA.width=pvB.width=c.width*4;pvA.height=pvB.height=c.height*4;const ga=cx(pvA);ga.imageSmoothingQuality='high';ga.drawImage(c,0,0,pvA.width,pvA.height);
+   await busy('KI-Vorschau wird berechnet…',async()=>{$('#busyCancel').style.display='';try{const im=await urlToImg(await aiRun(c,o.model,4));const gb=cx(pvB);gb.clearRect(0,0,pvB.width,pvB.height);gb.drawImage(im,0,0,pvB.width,pvB.height)}finally{$('#busyCancel').style.display='none'}})}},'Vorschau berechnen (Ausschnitt)');
+  modal('🤖 KI-Hochskalieren',[H('div',{style:'color:var(--dim);font-size:13px'},'Eine KI (Real-ESRGAN) vergrößert die aktive Ebene und erzeugt dabei neue, scharfe Details – ideal für kleine, pixelige oder unscharfe Bilder. Läuft komplett auf dem Gerät, ohne Internet. Auf älteren Tablets kann das einige Minuten dauern.'),
+   H('div',{class:'fr'},H('label',{},'Bildart'),tgl([['foto','Foto (sauber, entrauscht)'],['foto_details','Foto (feine Details)'],['zeichnung','Zeichnung / Comic / Grafik (schneller)']],o,'model')),
+   H('div',{class:'fr'},H('label',{},'Vergrößern'),tgl([[2,'2×'],[4,'4×']],o,'scale',upd)),
+   H('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:10px'},box(pvA,'Normal vergrößert'),box(pvB,'Mit KI')),pvBtn,info,
+   S.layers.length>1?H('div',{style:'color:var(--dim);font-size:12px'},'Die KI bearbeitet die aktive Ebene „'+l.name+'“; die übrigen Ebenen werden normal vergrößert.'):''],
+   [['Abbrechen'],['Starten',async()=>{const w=S.w*o.scale,h=S.h*o.scale;if(w*h>maxPx){toast('Zu groß für dieses Gerät');return false}closeModal();
+    await busy('KI wird gestartet…',async()=>{$('#busyCancel').style.display='';try{const url=await aiRun(l.c,o.model,o.scale);$('#busyTxt').textContent='Ergebnis wird übernommen…';const im=await urlToImg(url);tfCommit();pushU(docE());
+     for(const L of S.layers){const c=mk(w,h),g2=cx(c);g2.imageSmoothingQuality='high';g2.drawImage(L===l?im:L.c,0,0,w,h);L.c=c;L.x=g2}
+     S.w=w;S.h=h;S.dpi=Math.round(S.dpi*o.scale);S.sel=null;auxResize();afterChange(true);fitView();toast('KI-Hochskalieren fertig: '+w+' × '+h+' px',3500)}finally{$('#busyCancel').style.display='none'}})},'pri']]);upd()};
  if(!A)return;
  document.body.classList.add('apk');
  // Speichern direkt in Bilder / Downloads

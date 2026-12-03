@@ -18,11 +18,12 @@ function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(
 function hsv2rgb(h,s,v){const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;let r,g,b;if(h<60)[r,g,b]=[c,x,0];else if(h<120)[r,g,b]=[x,c,0];else if(h<180)[r,g,b]=[0,c,x];else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];return[Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)]}
 
 /* ===================== Einstellungen ===================== */
-const DEF={perf:'auto',penOnly:false,pressSize:true,pressOpacity:false,gestures:true,longPick:true,pixelZoom:3,undoMax:20,big:false,left:false,theme:'dark',autosave:3,lock:false,showCursor:true,highQ:true};
+const DEF={layout:'auto',perf:'auto',penOnly:false,pressSize:true,pressOpacity:false,gestures:true,longPick:true,pixelZoom:3,undoMax:20,big:false,left:false,theme:'dark',autosave:3,lock:false,showCursor:true,highQ:true};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('dtmstudio.cfg')||'{}'))}catch(e){}
 function saveCfg(){try{localStorage.setItem('dtmstudio.cfg',JSON.stringify(CFG))}catch(e){}}
-function applyCfgUI(){const b=document.body;b.classList.toggle('big',!!CFG.big);b.classList.toggle('left',!!CFG.left);b.classList.toggle('light',CFG.theme==='light');b.classList.toggle('gray',CFG.theme==='gray');b.classList.toggle('locked',!!CFG.lock);readWS();setTimeout(resizeView,30)}
+function detectLayout(){const b=document.body,w=innerWidth,h=innerHeight;let ph=CFG.layout==='phone'||(CFG.layout!=='tablet'&&(Math.min(w,h)<600||(w<700&&h>w)));const was=b.classList.contains('phone');b.classList.toggle('phone',ph);b.classList.toggle('land',ph&&w>h);if(ph&&!was)b.classList.add('noside');if(!ph&&was)b.classList.remove('noside')}
+function applyCfgUI(){const b=document.body;detectLayout();b.classList.toggle('big',!!CFG.big);b.classList.toggle('left',!!CFG.left);b.classList.toggle('light',CFG.theme==='light');b.classList.toggle('gray',CFG.theme==='gray');b.classList.toggle('locked',!!CFG.lock);readWS();setTimeout(resizeView,30)}
 
 /* ===================== Icons ===================== */
 const IC={
@@ -68,7 +69,8 @@ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0
 flipH:'<path d="M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z"/>',flipV:'<path d="M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z"/>',
 rotL:'<path d="M4 4v6h6M4.5 15a8 8 0 102-9.5L4 10"/>',rotR:'<path d="M20 4v6h-6M19.5 15a8 8 0 11-2-9.5L20 10"/>',
 sym:'<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 7c-3 1-5 4-4 8M15 7c3 1 5 4 4 8"/>',
-back:'<path d="M15 5l-7 7 7 7"/>'
+back:'<path d="M15 5l-7 7 7 7"/>',
+menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',ai:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 15l1.5-6h3L15 15M9.8 12.5h4.4"/><path d="M2 9h2M2 15h2M20 9h2M20 15h2M9 2v2M15 2v2M9 20v2M15 20v2"/>'
 };
 const icon=n=>`<svg viewBox="0 0 24 24">${IC[n]||''}</svg>`;
 

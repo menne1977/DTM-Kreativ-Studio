@@ -4,7 +4,7 @@ function evP(e){const sx=e.clientX-stageRect.left,sy=e.clientY-stageRect.top;con
 const stage=$('#stage');
 stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{
- if(!hasDoc())return;e.preventDefault();stageRect=stage.getBoundingClientRect();
+ if(!hasDoc())return;e.preventDefault();if(document.body.classList.contains('phone')&&!document.body.classList.contains('noside')){document.body.classList.add('noside');return}stageRect=stage.getBoundingClientRect();
  if(e.pointerType==='touch'&&penDown)return; // Handballen ignorieren
  try{stage.setPointerCapture(e.pointerId)}catch(_){}
  const p=evP(e);PT.set(e.pointerId,{sx:p.sx,sy:p.sy,x0:p.sx,y0:p.sy,type:e.pointerType});

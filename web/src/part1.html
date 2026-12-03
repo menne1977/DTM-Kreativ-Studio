@@ -25,7 +25,7 @@ body.left #app{grid-template-columns:var(--side) minmax(0,1fr) var(--tools);grid
 body.noside #app{grid-template-columns:var(--tools) minmax(0,1fr) 0}
 body.noside.left #app{grid-template-columns:0 minmax(0,1fr) var(--tools)}
 body.noside #side{display:none}
-body.focus #app{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);grid-template-areas:"stage"}
+body.focus #app{grid-template-rows:minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"stage"!important}
 body.focus #top,body.focus #opts,body.focus #tools,body.focus #side{display:none}
 #top{grid-area:top;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
 .brand{font-weight:800;letter-spacing:.3px;margin-right:6px;white-space:nowrap;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:15px}
@@ -173,6 +173,38 @@ body.focus #focusBar{display:flex}
 body.focus #focusCorner{display:block}
 #sliderPop{padding:12px 14px;min-width:300px}
 #sliderPop input{width:100%}
+
+/* ===== Handy-Layout ===== */
+#bMenu{display:none}
+body.phone .brand,body.phone #docinfo,body.phone #menubar,body.phone #bZoomIn,body.phone #bZoomOut{display:none}
+body.phone #bMenu{display:inline-flex}
+body.phone #top{gap:0;padding:0 2px}
+body.phone #top .ib{width:38px}
+body.phone #zoomLbl{min-width:44px;font-size:12px;padding:0 2px}
+body.phone #app,body.phone.noside #app,body.phone.left #app,body.phone.left.noside #app{grid-template-rows:48px 44px minmax(0,1fr) 58px;grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "opts" "stage" "tools"}
+body.phone #tools{flex-direction:row;border:none;border-top:1px solid var(--line);padding:4px 6px;overflow-x:auto;overflow-y:hidden;gap:6px;touch-action:pan-x;align-items:center}
+body.phone #toolGrid{display:flex;gap:3px;width:auto;flex:none}
+body.phone .tb{width:46px;height:46px;flex:none;max-height:none;aspect-ratio:auto}
+body.phone .tdiv{width:1px;height:30px;margin:0 3px;flex:none}
+body.phone #miniColors{order:-1;width:52px;height:48px;margin:0}
+body.phone #miniColors .fg,body.phone #miniColors .bgc{width:30px;height:30px}
+body.phone #miniColors .bgc{left:18px;top:16px}
+body.phone #side,body.phone.left #side{position:fixed;right:0;left:auto;top:92px;bottom:58px;width:min(340px,92vw);z-index:45;box-shadow:-8px 0 30px #0009;display:flex;border-left:1px solid var(--line)}
+body.phone.noside #side{display:none}
+body.phone.land #app,body.phone.land.noside #app,body.phone.land.left #app,body.phone.land.left.noside #app{grid-template-rows:44px 42px minmax(0,1fr);grid-template-columns:62px minmax(0,1fr);grid-template-areas:"top top" "opts opts" "tools stage"}
+body.phone.land #tools{flex-direction:column;border-top:none;border-right:1px solid var(--line);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;padding:4px}
+body.phone.land #toolGrid{flex-direction:column}
+body.phone.land .tdiv{width:30px;height:1px;margin:3px 0}
+body.phone.land #miniColors{order:0}
+body.phone.land #side{top:86px;bottom:0}
+body.phone .fr>label{min-width:84px}
+body.phone #modal .mb{padding:12px}
+body.phone #modal h3{padding:12px}
+body.phone .presets{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+body.phone .srow{flex-wrap:wrap}
+body.phone #focusBar{left:6px;right:6px;top:auto;bottom:8px;overflow-x:auto;flex-wrap:nowrap}
+body.phone #emptyHint .card{margin:12px;padding:20px}
+@media (max-width:900px){:root{--side:244px}#menubar{display:none}#bMenu{display:inline-flex}}
 #printArea{display:none}
 @media print{
  @page{margin:8mm}
@@ -189,7 +221,7 @@ body.focus #focusCorner{display:block}
 <div id="app">
  <header id="top">
   <div class="brand">◆ DTM<span class="long"> Kreativ-Studio</span></div>
-  <nav id="menubar"></nav>
+  <button class="ib" id="bMenu" title="Menü"></button><nav id="menubar"></nav>
   <div class="sp"></div>
   <div id="docinfo"></div>
   <button class="ib" id="bUndo" title="Rückgängig"></button>
@@ -235,7 +267,7 @@ body.focus #focusCorner{display:block}
 <div id="galleryPage" class="page"></div>
 <div id="viewPage" class="page"></div>
 <div id="toast"></div>
-<div id="busy"><div class="spin"></div><span id="busyTxt">Bitte warten…</span></div>
+<div id="busy"><div class="spin"></div><span id="busyTxt">Bitte warten…</span><button id="busyCancel" style="display:none;margin-top:8px">Abbrechen</button></div>
 <input type="file" id="fileImg" accept="image/*" multiple style="display:none">
 <input type="file" id="fileProj" accept=".dtmstudio,.json,application/json" style="display:none">
 <div id="printArea"></div>

@@ -32,6 +32,13 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 
+import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtSession;
+import android.graphics.BitmapFactory;
+import java.nio.FloatBuffer;
+import java.util.Collections;
+
 import androidx.core.content.FileProvider;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
@@ -51,6 +58,11 @@ public class MainActivity extends Activity {
     private PdfRenderer pdf;
     private ParcelFileDescriptor pdfFd;
     private boolean fullscreen = true;
+    private File aiDir;
+    private OrtEnvironment ortEnv;
+    private OrtSession ortSession;
+    private String ortModel;
+    private volatile boolean aiRunning = false, aiCancel = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,8 +85,11 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
 
+        aiDir = new File(getCacheDir(), "ai");
+        if (!aiDir.exists()) aiDir.mkdirs();
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .addPathHandler("/ai/", new WebViewAssetLoader.InternalStoragePathHandler(this, aiDir))
                 .build();
         web.setWebViewClient(new WebViewClientCompat() {
             @Override
@@ -227,6 +242,136 @@ public class MainActivity extends Activity {
         return f;
     }
 
+    // ---------- KI-Hochskalieren (Real-ESRGAN / ONNX Runtime) ----------
+    private byte[] readAsset(String path) throws Exception {
+        try (InputStream in = getAssets().open(path); ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            return bos.toByteArray();
+        }
+    }
+
+    private OrtSession session(String model) throws Exception {
+        if (ortSession != null && model.equals(ortModel)) return ortSession;
+        if (ortSession != null) { try { ortSession.close(); } catch (Exception ignored) { } ortSession = null; }
+        if (ortEnv == null) ortEnv = OrtEnvironment.getEnvironment();
+        OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+        o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+        int n = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+        o.setIntraOpNumThreads(n);
+        ortSession = ortEnv.createSession(readAsset("models/" + model + ".onnx"), o);
+        ortModel = model;
+        return ortSession;
+    }
+
+    private void js(String code) {
+        runOnUiThread(() -> web.evaluateJavascript(code, null));
+    }
+
+    private void aiJob(String b64, String model, int scale, int id) {
+        long t0 = System.currentTimeMillis();
+        Bitmap src = null, dst = null;
+        try {
+            byte[] png = Base64.decode(b64, Base64.DEFAULT);
+            BitmapFactory.Options bo = new BitmapFactory.Options();
+            bo.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            src = BitmapFactory.decodeByteArray(png, 0, png.length, bo);
+            if (src == null) throw new Exception("Bild nicht lesbar");
+            int w = src.getWidth(), h = src.getHeight();
+            int[] sp = new int[w * h];
+            src.getPixels(sp, 0, w, 0, 0, w, h);
+            src.recycle(); src = null;
+            boolean alpha = false;
+            for (int v : sp) if ((v >>> 24) != 255) { alpha = true; break; }
+            int ow = w * scale, oh = h * scale;
+            dst = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888);
+            OrtSession sess = session(model);
+            final int T = 128, P = 8;
+            int tilesX = (w + T - 1) / T, tilesY = (h + T - 1) / T, total = tilesX * tilesY, done = 0;
+            js("window.onAiProgress&&window.onAiProgress(" + id + ",0," + total + ",0)");
+            for (int ty = 0; ty < tilesY; ty++) {
+                for (int tx = 0; tx < tilesX; tx++) {
+                    if (aiCancel) throw new InterruptedException();
+                    int x0 = tx * T, y0 = ty * T, x1 = Math.min(w, x0 + T), y1 = Math.min(h, y0 + T);
+                    int px0 = Math.max(0, x0 - P), py0 = Math.max(0, y0 - P), px1 = Math.min(w, x1 + P), py1 = Math.min(h, y1 + P);
+                    int tw = px1 - px0, th = py1 - py0, plane = tw * th;
+                    float[] in = new float[3 * plane];
+                    for (int y = 0; y < th; y++) {
+                        int row = (py0 + y) * w + px0, o = y * tw;
+                        for (int x = 0; x < tw; x++) {
+                            int c = sp[row + x];
+                            in[o + x] = ((c >> 16) & 255) / 255f;
+                            in[plane + o + x] = ((c >> 8) & 255) / 255f;
+                            in[2 * plane + o + x] = (c & 255) / 255f;
+                        }
+                    }
+                    float[] out;
+                    try (OnnxTensor t = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(in), new long[]{1, 3, th, tw});
+                         OrtSession.Result r = sess.run(Collections.singletonMap("input", t))) {
+                        FloatBuffer fb = ((OnnxTensor) r.get(0)).getFloatBuffer();
+                        out = new float[fb.remaining()];
+                        fb.get(out);
+                    }
+                    int W4 = tw * 4, H4 = th * 4, P4 = W4 * H4;
+                    int rw = (x1 - x0) * scale;
+                    int[] rowPx = new int[rw];
+                    for (int oy = y0 * scale; oy < y1 * scale; oy++) {
+                        for (int i = 0; i < rw; i++) {
+                            int ox = x0 * scale + i;
+                            float r, g, b;
+                            if (scale == 4) {
+                                int Y = (y0 - py0) * 4 + (oy - y0 * 4), X = (x0 - px0) * 4 + i, k = Y * W4 + X;
+                                r = out[k]; g = out[P4 + k]; b = out[2 * P4 + k];
+                            } else {
+                                int Y = ((y0 - py0) * 2 + (oy - y0 * 2)) * 2, X = ((x0 - px0) * 2 + i) * 2, k = Y * W4 + X;
+                                r = (out[k] + out[k + 1] + out[k + W4] + out[k + W4 + 1]) * 0.25f;
+                                g = (out[P4 + k] + out[P4 + k + 1] + out[P4 + k + W4] + out[P4 + k + W4 + 1]) * 0.25f;
+                                b = (out[2 * P4 + k] + out[2 * P4 + k + 1] + out[2 * P4 + k + W4] + out[2 * P4 + k + W4 + 1]) * 0.25f;
+                            }
+                            int a = 255;
+                            if (alpha) {
+                                float fx = (ox + 0.5f) / scale - 0.5f, fy = (oy + 0.5f) / scale - 0.5f;
+                                int ix = (int) Math.floor(fx), iy = (int) Math.floor(fy);
+                                float ax = fx - ix, ay = fy - iy;
+                                int xa = Math.max(0, Math.min(w - 1, ix)), xb = Math.max(0, Math.min(w - 1, ix + 1));
+                                int ya = Math.max(0, Math.min(h - 1, iy)), yb = Math.max(0, Math.min(h - 1, iy + 1));
+                                float v = (sp[ya * w + xa] >>> 24) * (1 - ax) * (1 - ay) + (sp[ya * w + xb] >>> 24) * ax * (1 - ay)
+                                        + (sp[yb * w + xa] >>> 24) * (1 - ax) * ay + (sp[yb * w + xb] >>> 24) * ax * ay;
+                                a = Math.max(0, Math.min(255, Math.round(v)));
+                            }
+                            int R = Math.max(0, Math.min(255, Math.round(r * 255))), G = Math.max(0, Math.min(255, Math.round(g * 255))), B = Math.max(0, Math.min(255, Math.round(b * 255)));
+                            rowPx[i] = (a << 24) | (R << 16) | (G << 8) | B;
+                        }
+                        dst.setPixels(rowPx, 0, rw, x0 * scale, oy, rw, 1);
+                    }
+                    done++;
+                    long el = System.currentTimeMillis() - t0;
+                    long eta = done > 0 ? el * (total - done) / done / 1000 : 0;
+                    js("window.onAiProgress&&window.onAiProgress(" + id + "," + done + "," + total + "," + eta + ")");
+                }
+            }
+            File[] old = aiDir.listFiles();
+            if (old != null) for (File f : old) f.delete();
+            String name = "ki_" + id + "_" + System.currentTimeMillis() + (alpha ? ".png" : ".jpg");
+            try (OutputStream o = new FileOutputStream(new File(aiDir, name))) {
+                dst.compress(alpha ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 96, o);
+            }
+            dst.recycle(); dst = null;
+            js("window.onAiDone&&window.onAiDone(" + id + "," + jsStr("https://appassets.androidplatform.net/ai/" + name) + ")");
+        } catch (InterruptedException e) {
+            js("window.onAiDone&&window.onAiDone(" + id + ",\"ERR:Abgebrochen\")");
+        } catch (OutOfMemoryError e) {
+            js("window.onAiDone&&window.onAiDone(" + id + ",\"ERR:Zu wenig Arbeitsspeicher – Bild verkleinern oder 2× wählen\")");
+        } catch (Throwable e) {
+            js("window.onAiDone&&window.onAiDone(" + id + "," + jsStr("ERR:" + e.getMessage()) + ")");
+        } finally {
+            if (src != null) src.recycle();
+            if (dst != null) dst.recycle();
+            aiRunning = false;
+        }
+    }
+
     // ---------- Brücke zu JavaScript ----------
     class Bridge {
         @JavascriptInterface
@@ -310,6 +455,29 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void exit() {
             runOnUiThread(MainActivity.this::finish);
+        }
+
+        @JavascriptInterface
+        public String aiStart(String b64, String model, int scale, int id) {
+            if (!("foto".equals(model) || "foto_details".equals(model) || "zeichnung".equals(model))) return "Unbekanntes Modell";
+            if (scale != 2 && scale != 4) return "Ungültiger Faktor";
+            if (aiRunning) return "Es läuft schon eine KI-Berechnung";
+            aiRunning = true;
+            aiCancel = false;
+            Thread t = new Thread(() -> aiJob(b64, model, scale, id), "ki");
+            t.setPriority(Thread.NORM_PRIORITY);
+            t.start();
+            return "OK";
+        }
+
+        @JavascriptInterface
+        public void aiCancel() { aiCancel = true; }
+
+        @JavascriptInterface
+        public String aiMaxPixels() {
+            long mem = Runtime.getRuntime().maxMemory();
+            long px = (long) (mem * 0.4 / 4);
+            return String.valueOf(Math.max(4000000L, Math.min(24000000L, px)));
         }
 
         @JavascriptInterface

@@ -25,7 +25,7 @@ body.left #app{grid-template-columns:var(--side) minmax(0,1fr) var(--tools);grid
 body.noside #app{grid-template-columns:var(--tools) minmax(0,1fr) 0}
 body.noside.left #app{grid-template-columns:0 minmax(0,1fr) var(--tools)}
 body.noside #side{display:none}
-body.focus #app{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);grid-template-areas:"stage"}
+body.focus #app{grid-template-rows:minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"stage"!important}
 body.focus #top,body.focus #opts,body.focus #tools,body.focus #side{display:none}
 #top{grid-area:top;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
 .brand{font-weight:800;letter-spacing:.3px;margin-right:6px;white-space:nowrap;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:15px}
@@ -173,6 +173,38 @@ body.focus #focusBar{display:flex}
 body.focus #focusCorner{display:block}
 #sliderPop{padding:12px 14px;min-width:300px}
 #sliderPop input{width:100%}
+
+/* ===== Handy-Layout ===== */
+#bMenu{display:none}
+body.phone .brand,body.phone #docinfo,body.phone #menubar,body.phone #bZoomIn,body.phone #bZoomOut{display:none}
+body.phone #bMenu{display:inline-flex}
+body.phone #top{gap:0;padding:0 2px}
+body.phone #top .ib{width:38px}
+body.phone #zoomLbl{min-width:44px;font-size:12px;padding:0 2px}
+body.phone #app,body.phone.noside #app,body.phone.left #app,body.phone.left.noside #app{grid-template-rows:48px 44px minmax(0,1fr) 58px;grid-template-columns:minmax(0,1fr);grid-template-areas:"top" "opts" "stage" "tools"}
+body.phone #tools{flex-direction:row;border:none;border-top:1px solid var(--line);padding:4px 6px;overflow-x:auto;overflow-y:hidden;gap:6px;touch-action:pan-x;align-items:center}
+body.phone #toolGrid{display:flex;gap:3px;width:auto;flex:none}
+body.phone .tb{width:46px;height:46px;flex:none;max-height:none;aspect-ratio:auto}
+body.phone .tdiv{width:1px;height:30px;margin:0 3px;flex:none}
+body.phone #miniColors{order:-1;width:52px;height:48px;margin:0}
+body.phone #miniColors .fg,body.phone #miniColors .bgc{width:30px;height:30px}
+body.phone #miniColors .bgc{left:18px;top:16px}
+body.phone #side,body.phone.left #side{position:fixed;right:0;left:auto;top:92px;bottom:58px;width:min(340px,92vw);z-index:45;box-shadow:-8px 0 30px #0009;display:flex;border-left:1px solid var(--line)}
+body.phone.noside #side{display:none}
+body.phone.land #app,body.phone.land.noside #app,body.phone.land.left #app,body.phone.land.left.noside #app{grid-template-rows:44px 42px minmax(0,1fr);grid-template-columns:62px minmax(0,1fr);grid-template-areas:"top top" "opts opts" "tools stage"}
+body.phone.land #tools{flex-direction:column;border-top:none;border-right:1px solid var(--line);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;padding:4px}
+body.phone.land #toolGrid{flex-direction:column}
+body.phone.land .tdiv{width:30px;height:1px;margin:3px 0}
+body.phone.land #miniColors{order:0}
+body.phone.land #side{top:86px;bottom:0}
+body.phone .fr>label{min-width:84px}
+body.phone #modal .mb{padding:12px}
+body.phone #modal h3{padding:12px}
+body.phone .presets{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+body.phone .srow{flex-wrap:wrap}
+body.phone #focusBar{left:6px;right:6px;top:auto;bottom:8px;overflow-x:auto;flex-wrap:nowrap}
+body.phone #emptyHint .card{margin:12px;padding:20px}
+@media (max-width:900px){:root{--side:244px}#menubar{display:none}#bMenu{display:inline-flex}}
 #printArea{display:none}
 @media print{
  @page{margin:8mm}
@@ -189,7 +221,7 @@ body.focus #focusCorner{display:block}
 <div id="app">
  <header id="top">
   <div class="brand">◆ DTM<span class="long"> Kreativ-Studio</span></div>
-  <nav id="menubar"></nav>
+  <button class="ib" id="bMenu" title="Menü"></button><nav id="menubar"></nav>
   <div class="sp"></div>
   <div id="docinfo"></div>
   <button class="ib" id="bUndo" title="Rückgängig"></button>
@@ -235,7 +267,7 @@ body.focus #focusCorner{display:block}
 <div id="galleryPage" class="page"></div>
 <div id="viewPage" class="page"></div>
 <div id="toast"></div>
-<div id="busy"><div class="spin"></div><span id="busyTxt">Bitte warten…</span></div>
+<div id="busy"><div class="spin"></div><span id="busyTxt">Bitte warten…</span><button id="busyCancel" style="display:none;margin-top:8px">Abbrechen</button></div>
 <input type="file" id="fileImg" accept="image/*" multiple style="display:none">
 <input type="file" id="fileProj" accept=".dtmstudio,.json,application/json" style="display:none">
 <div id="printArea"></div>
@@ -261,11 +293,12 @@ function rgb2hsv(r,g,b){r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(
 function hsv2rgb(h,s,v){const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;let r,g,b;if(h<60)[r,g,b]=[c,x,0];else if(h<120)[r,g,b]=[x,c,0];else if(h<180)[r,g,b]=[0,c,x];else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];return[Math.round((r+m)*255),Math.round((g+m)*255),Math.round((b+m)*255)]}
 
 /* ===================== Einstellungen ===================== */
-const DEF={perf:'auto',penOnly:false,pressSize:true,pressOpacity:false,gestures:true,longPick:true,pixelZoom:3,undoMax:20,big:false,left:false,theme:'dark',autosave:3,lock:false,showCursor:true,highQ:true};
+const DEF={layout:'auto',perf:'auto',penOnly:false,pressSize:true,pressOpacity:false,gestures:true,longPick:true,pixelZoom:3,undoMax:20,big:false,left:false,theme:'dark',autosave:3,lock:false,showCursor:true,highQ:true};
 let CFG={...DEF};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem('dtmstudio.cfg')||'{}'))}catch(e){}
 function saveCfg(){try{localStorage.setItem('dtmstudio.cfg',JSON.stringify(CFG))}catch(e){}}
-function applyCfgUI(){const b=document.body;b.classList.toggle('big',!!CFG.big);b.classList.toggle('left',!!CFG.left);b.classList.toggle('light',CFG.theme==='light');b.classList.toggle('gray',CFG.theme==='gray');b.classList.toggle('locked',!!CFG.lock);readWS();setTimeout(resizeView,30)}
+function detectLayout(){const b=document.body,w=innerWidth,h=innerHeight;let ph=CFG.layout==='phone'||(CFG.layout!=='tablet'&&(Math.min(w,h)<600||(w<700&&h>w)));const was=b.classList.contains('phone');b.classList.toggle('phone',ph);b.classList.toggle('land',ph&&w>h);if(ph&&!was)b.classList.add('noside');if(!ph&&was)b.classList.remove('noside')}
+function applyCfgUI(){const b=document.body;detectLayout();b.classList.toggle('big',!!CFG.big);b.classList.toggle('left',!!CFG.left);b.classList.toggle('light',CFG.theme==='light');b.classList.toggle('gray',CFG.theme==='gray');b.classList.toggle('locked',!!CFG.lock);readWS();setTimeout(resizeView,30)}
 
 /* ===================== Icons ===================== */
 const IC={
@@ -311,7 +344,8 @@ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0
 flipH:'<path d="M12 3v18M8 7L3 12l5 5zM16 7l5 5-5 5z"/>',flipV:'<path d="M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z"/>',
 rotL:'<path d="M4 4v6h6M4.5 15a8 8 0 102-9.5L4 10"/>',rotR:'<path d="M20 4v6h-6M19.5 15a8 8 0 11-2-9.5L20 10"/>',
 sym:'<path d="M12 2v20" stroke-dasharray="2 2"/><path d="M9 7c-3 1-5 4-4 8M15 7c3 1 5 4 4 8"/>',
-back:'<path d="M15 5l-7 7 7 7"/>'
+back:'<path d="M15 5l-7 7 7 7"/>',
+menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',ai:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 15l1.5-6h3L15 15M9.8 12.5h4.4"/><path d="M2 9h2M2 15h2M20 9h2M20 15h2M9 2v2M15 2v2M9 20v2M15 20v2"/>'
 };
 const icon=n=>`<svg viewBox="0 0 24 24">${IC[n]||''}</svg>`;
 
@@ -637,7 +671,7 @@ function evP(e){const sx=e.clientX-stageRect.left,sy=e.clientY-stageRect.top;con
 const stage=$('#stage');
 stage.addEventListener('contextmenu',e=>e.preventDefault());
 stage.addEventListener('pointerdown',e=>{
- if(!hasDoc())return;e.preventDefault();stageRect=stage.getBoundingClientRect();
+ if(!hasDoc())return;e.preventDefault();if(document.body.classList.contains('phone')&&!document.body.classList.contains('noside')){document.body.classList.add('noside');return}stageRect=stage.getBoundingClientRect();
  if(e.pointerType==='touch'&&penDown)return; // Handballen ignorieren
  try{stage.setPointerCapture(e.pointerId)}catch(_){}
  const p=evP(e);PT.set(e.pointerId,{sx:p.sx,sy:p.sy,x0:p.sx,y0:p.sy,type:e.pointerType});
@@ -885,8 +919,9 @@ const MENUS={
 function filterMenu(){const a=[{h:'Korrekturen'}];for(const k of['bc','hsl','bal','exp','temp','vib','auto','curves'])a.push([FILTERS[k].n+(FILTERS[k].p.length?'…':''),()=>filterDlg(k)]);a.push({h:'Schwarz-Weiß & Farbe'});for(const k of['gray','sepia','duo','inv','post','thr'])a.push([FILTERS[k].n+(FILTERS[k].p.length?'…':''),()=>filterDlg(k)]);a.push({h:'Schärfe & Qualität'});for(const k of['sharp','smooth','median','blur'])a.push([FILTERS[k].n+'…',()=>filterDlg(k)]);a.push(['HD-Hochskalieren…',()=>upscaleDlg()]);a.push({h:'Effekte'});for(const k of['glow','vig','pixel','emboss','edge','sketch','noise','oil'])a.push([FILTERS[k].n+(FILTERS[k].p.length?'…':''),()=>filterDlg(k)]);a.push('-',['✨ Hintergrund entfernen…',()=>bgRemoveDlg()]);return a}
 function buildMenubar(){const m=$('#menubar');m.innerHTML='';for(const k of Object.keys(MENUS))m.append(H('button',{onclick:e=>openMenu(e.currentTarget,k==='Filter'?filterMenu():MENUS[k])},k))}
 function openMenu(btn,items){const p=$('#menuPop');if(p.classList.contains('show')&&p._btn===btn){closeMenu();return}p.innerHTML='';p._btn=btn;$$('#menubar button').forEach(b=>b.classList.toggle('on',b===btn));
- for(const it of items){if(it==='-'){p.append(H('div',{class:'msep'}));continue}if(it.h){p.append(H('div',{class:'mh'},it.h));continue}p.append(H('button',{class:'mi',onclick:()=>{closeMenu();if(!hasDoc()&&!/Neu|öffnen|Projekte|Einstellungen|Collage|Vollbild|Seitenleiste/.test(it[0])){toast('Erst eine Datei anlegen oder ein Bild öffnen');return}it[1]()}},H('span',{},it[0]),it[2]?H('small',{},it[2]):''))}
+ for(const it of items){if(it==='-'){p.append(H('div',{class:'msep'}));continue}if(it.h){p.append(H('div',{class:'mh'},it.h));continue}p.append(H('button',{class:'mi',onclick:()=>{closeMenu();if(!hasDoc()&&!/Neu|öffnen|Projekte|Einstellungen|Collage|Vollbild|Seitenleiste|›|Zurück/.test(it[0])){toast('Erst eine Datei anlegen oder ein Bild öffnen');return}it[1]()}},H('span',{},it[0]),it[2]?H('small',{},it[2]):''))}
  const r=btn.getBoundingClientRect();p.style.left=Math.min(r.left,innerWidth-260)+'px';p.style.top=(r.bottom+4)+'px';p.classList.add('show')}
+function phoneMenu(btn){const root=Object.keys(MENUS).map(k=>[k+'  ›',()=>openMenu(btn,[[ '‹ Zurück',()=>phoneMenu(btn)],'-'].concat(k==='Filter'?filterMenu():MENUS[k]))]);openMenu(btn,root)}
 function closeMenu(){$('#menuPop').classList.remove('show');$$('#menubar button').forEach(b=>b.classList.remove('on'))}
 document.addEventListener('pointerdown',e=>{const p=$('#menuPop');if(p.classList.contains('show')&&!p.contains(e.target)&&!e.target.closest('#menubar'))closeMenu()});
 
@@ -1132,7 +1167,7 @@ function settingsPage(){const p=$('#settingsPage');p.innerHTML='';
  p.append(H('div',{class:'pt'},H('button',{class:'ib',html:icon('back'),onclick:()=>{p.classList.remove('show');setTimeout(resizeView,30)}}),H('h2',{},'Einstellungen'),H('button',{class:'pri',onclick:()=>{p.classList.remove('show');setTimeout(resizeView,30)}},'Zurück zum Malen')),
   H('div',{class:'pb'},lock,
    H('div',{class:'sgrp'},H('h4',{},'Leistung'),row('Darstellung','„Flüssig“ zeichnet die Vorschau mit weniger Pixeln – deutlich schneller auf älteren Tablets. Das Bild selbst bleibt in voller Auflösung.',tgl([['auto','Automatisch'],['fast','Flüssig'],['mid','Mittel'],['sharp','Scharf']],CFG,'perf',()=>{saveCfg();resizeView()})),row('Hohe Bildqualität beim Verkleinern','Aus = schneller bei sehr großen Bildern.',sw('highQ',dirty))),
-   H('div',{class:'sgrp'},H('h4',{},'Bildschirm'),row('Echtes Vollbild','Blendet die Android-Leisten aus (falls der Viewer es erlaubt).',H('button',{onclick:toggleFS},'Ein/Aus')),row('Ganzes Pad zum Malen','Blendet alle Leisten aus. Zurück über den Knopf oben rechts oder Doppeltipp in die Ecke oben links.',H('button',{onclick:()=>{p.classList.remove('show');setFocus(true)}},'Starten')),row('Große Bedienelemente','Größere Knöpfe für Finger.',sw('big')),row('Linkshänder','Werkzeuge rechts, Farben/Ebenen links.',sw('left')),row('Design','',tgl([['dark','Dunkel'],['gray','Grau'],['light','Hell']],CFG,'theme',()=>{saveCfg();applyCfgUI();updColorUI()})),row('Pinsel-Umriss anzeigen','Kreis zeigt die Pinselgröße (Stift/Maus).',sw('showCursor'))),
+   H('div',{class:'sgrp'},H('h4',{},'Bildschirm'),row('Oberfläche','Automatisch erkennt Handy oder Tablet. Handy: Werkzeuge unten, Farben/Ebenen als ausklappbares Fenster.',tgl([['auto','Automatisch'],['tablet','Tablet'],['phone','Handy']],CFG,'layout',()=>{saveCfg();applyCfgUI()})),row('Echtes Vollbild','Blendet die Android-Leisten aus (falls der Viewer es erlaubt).',H('button',{onclick:toggleFS},'Ein/Aus')),row('Ganzes Pad zum Malen','Blendet alle Leisten aus. Zurück über den Knopf oben rechts oder Doppeltipp in die Ecke oben links.',H('button',{onclick:()=>{p.classList.remove('show');setFocus(true)}},'Starten')),row('Große Bedienelemente','Größere Knöpfe für Finger.',sw('big')),row('Linkshänder','Werkzeuge rechts, Farben/Ebenen links.',sw('left')),row('Design','',tgl([['dark','Dunkel'],['gray','Grau'],['light','Hell']],CFG,'theme',()=>{saveCfg();applyCfgUI();updColorUI()})),row('Pinsel-Umriss anzeigen','Kreis zeigt die Pinselgröße (Stift/Maus).',sw('showCursor'))),
    H('div',{class:'sgrp'},H('h4',{},'Stift & Gesten'),row('Nur Stift malt','Finger verschieben/zoomen nur – kein versehentliches Malen mit der Hand.',sw('penOnly')),row('Druck steuert Größe','Bei druckempfindlichem Stift.',sw('pressSize')),row('Druck steuert Deckkraft','',sw('pressOpacity')),row('Gesten','2 Finger tippen = Rückgängig · 3 Finger tippen = Wiederholen',sw('gestures')),row('Lange drücken = Pipette','Beim Malen auf eine Stelle halten nimmt die Farbe auf.',sw('longPick')),row('Pixel-Ansicht ab Zoom','Ab diesem Zoom werden Pixel scharf gezeigt.',st('pixelZoom',1,16,1,v=>v*100+'%',dirty))),
    H('div',{class:'sgrp'},H('h4',{},'Speicher'),row('Rückgängig-Schritte','Mehr Schritte brauchen mehr Arbeitsspeicher (Pad hat 2 GB).',st('undoMax',5,60,1)),row('Automatisch sichern','Minuten (0 = aus). Wiederherstellen auf dem Startbildschirm.',st('autosave',0,15,1,v=>v?v+' min':'aus',setupAutosave))),
    H('div',{class:'sgrp'},H('h4',{},'Zurücksetzen'),row('Nur Einstellungen zurücksetzen','Projekte bleiben erhalten.',H('button',{onclick:()=>modal('Einstellungen zurücksetzen?',[H('div',{},'Alle Einstellungen auf Standard?')],[['Abbrechen'],['Zurücksetzen',()=>{CFG={...DEF};saveCfg();applyCfgUI();settingsPage()},'pri']])},'Zurücksetzen')),
@@ -1152,11 +1187,11 @@ let cornerTap=0;$('#focusCorner').addEventListener('pointerdown',e=>{e.preventDe
 
 /* ===================== Start ===================== */
 function init(){
- $('#bUndo').innerHTML=icon('undo');$('#bRedo').innerHTML=icon('redo');$('#bZoomIn').innerHTML=icon('zin');$('#bZoomOut').innerHTML=icon('zout');$('#bFit').innerHTML=icon('fit');$('#bSide').innerHTML=icon('side');$('#bFocus').innerHTML=icon('focus');$('#bSettings').innerHTML=icon('gear');
+ $('#bUndo').innerHTML=icon('undo');$('#bRedo').innerHTML=icon('redo');$('#bZoomIn').innerHTML=icon('zin');$('#bZoomOut').innerHTML=icon('zout');$('#bFit').innerHTML=icon('fit');$('#bSide').innerHTML=icon('side');$('#bFocus').innerHTML=icon('focus');$('#bSettings').innerHTML=icon('gear');$('#bMenu').innerHTML=icon('menu');$('#bMenu').onclick=e=>phoneMenu(e.currentTarget);
  $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;$('#bZoomIn').onclick=()=>zoomAt(1.25);$('#bZoomOut').onclick=()=>zoomAt(0.8);$('#bFit').onclick=fitView;$('#zoomLbl').onclick=()=>{if(Math.abs(S.zoom-1)<0.01)fitView();else zoomTo(1)};$('#bSide').onclick=toggleSide;$('#bFocus').onclick=()=>setFocus(true);$('#bSettings').onclick=settingsPage;
  $('#hNew').onclick=newDlg;$('#hOpen').onclick=()=>openImages('new');$('#hProj').onclick=gallery;
  buildMenubar();buildTools();buildLayerBar();applyCfgUI();resizeView();buildColor();renderOpts();renderLayers();updUndoBtns();updDocInfo();setupAutosave();checkAutosave();
- new ResizeObserver(()=>{resizeView()}).observe($('#stage'));
+ new ResizeObserver(()=>{resizeView()}).observe($('#stage'));window.addEventListener('resize',()=>{detectLayout();setTimeout(resizeView,50)});
  window.addEventListener('beforeunload',e=>{if(S.changed&&hasDoc()){e.preventDefault();e.returnValue=''}});
  document.addEventListener('visibilitychange',async()=>{if(document.hidden&&hasDoc()&&S.changed&&CFG.autosave>0){try{const o=await serialize();o.id='autosave';await DB.put(o)}catch(e){}}});
 }
@@ -1185,6 +1220,36 @@ init();
    [['Abbrechen'],['Öffnen',async()=>{if(!sel.size){toast('Keine Seite gewählt');return false}const pages=[...sel].sort((a,b)=>a-b);const files=[];
     await busy('PDF-Seiten werden berechnet…',async()=>{for(const p of pages){$('#busyTxt').textContent='Seite '+(p+1)+' wird berechnet…';await sleep(20);const url=A.pdfPage(p,o.dpi,0.93);if(!url||url.startsWith('ERR'))throw new Error(url||'Seite nicht lesbar');const b=await (await fetch(url)).blob();files.push(new File([b],name.replace(/\.pdf$/i,'')+' S'+(p+1)+'.jpg',{type:'image/jpeg'}))}});
     if(files.length){await loadImages(files,o.mode);if(o.mode!=='layers')S.dpi=o.dpi;updDocInfo()}},'pri']]);upd()}
+
+ // ---------- KI-Hochskalieren (Real-ESRGAN in der App) ----------
+ MENUS['Bild'].splice(3,0,['🤖 KI-Hochskalieren (wie Pixelmator)…',()=>aiDialog()]);
+ const _fm=filterMenu;filterMenu=function(){const a=_fm();const i=a.findIndex(x=>Array.isArray(x)&&/^HD-Hochskalieren/.test(x[0]));a.splice(i+1,0,['🤖 KI-Hochskalieren…',()=>aiDialog()]);return a};
+ const AI={job:0,cb:null};
+ const fmtEta=s=>s<60?Math.max(1,Math.round(s))+' s':Math.round(s/60)+' min';
+ window.onAiProgress=function(id,done,total,eta){if(id!==AI.job)return;$('#busyTxt').textContent='KI rechnet… '+done+' / '+total+' Kacheln'+(eta>0?' · noch ca. '+fmtEta(eta):'')};
+ window.onAiDone=function(id,res){if(id!==AI.job||!AI.cb)return;const cb=AI.cb;AI.cb=null;cb(String(res))};
+ $('#busyCancel').onclick=()=>{try{A&&A.aiCancel()}catch(e){}};
+ async function aiRun(canvas,model,scale){const b64=await blobToB64(await canvasBlob(canvas,'image/png'));return new Promise((res,rej)=>{AI.job++;const id=AI.job;AI.cb=r=>{if(r.startsWith('ERR'))rej(new Error(r.slice(4)||'KI-Fehler'));else res(r)};const r=A.aiStart(b64,model,scale,id);if(r!=='OK'){AI.cb=null;rej(new Error(r))}})}
+ async function urlToImg(url){return fileToImg(await (await fetch(url)).blob())}
+ window.aiDialog=function(){
+  if(!A||!A.aiStart){modal('🤖 KI-Hochskalieren',[H('div',{},'Die KI-Verbesserung läuft nur in der DTM-Kreativ-Studio-App (APK). Im HTML-Viewer nutze Bild → HD-Hochskalieren.')],[['OK',null,'pri']]);return}
+  const l=AL();if(!l)return;const o={model:'foto',scale:2};let maxPx=16e6;try{maxPx=+A.aiMaxPixels()||maxPx}catch(e){}
+  const info=H('div',{style:'color:var(--dim)'});
+  const upd=()=>{const w=S.w*o.scale,h=S.h*o.scale,t=Math.ceil(S.w/128)*Math.ceil(S.h/128);info.innerHTML='Neu: <b>'+w+' × '+h+' px</b> · '+t+' Kacheln'+(w*h>maxPx?' – <span style="color:var(--danger)">zu groß für dieses Gerät (max. '+(maxPx/1e6).toFixed(0)+' MP). Wähle 2× oder schneide vorher zu.</span>':'')};
+  const pvA=mk(4,4),pvB=mk(4,4);
+  const box=(c,t)=>H('div',{},H('div',{class:'prev',style:'aspect-ratio:1/1'},c),H('div',{style:'text-align:center;font-size:12px;color:var(--dim);margin-top:4px'},t));
+  const crop=()=>{const s=Math.min(96,S.w,S.h);let cx0=S.w/2,cy0=S.h/2;if(S.sel){const b=S.sel.bb;cx0=b.x+b.w/2;cy0=b.y+b.h/2}const x=clamp(Math.round(cx0-s/2),0,S.w-s),y=clamp(Math.round(cy0-s/2),0,S.h-s);const c=mk(s,s);cx(c).drawImage(l.c,x,y,s,s,0,0,s,s);return c};
+  const pvBtn=H('button',{onclick:async()=>{const c=crop();pvA.width=pvB.width=c.width*4;pvA.height=pvB.height=c.height*4;const ga=cx(pvA);ga.imageSmoothingQuality='high';ga.drawImage(c,0,0,pvA.width,pvA.height);
+   await busy('KI-Vorschau wird berechnet…',async()=>{$('#busyCancel').style.display='';try{const im=await urlToImg(await aiRun(c,o.model,4));const gb=cx(pvB);gb.clearRect(0,0,pvB.width,pvB.height);gb.drawImage(im,0,0,pvB.width,pvB.height)}finally{$('#busyCancel').style.display='none'}})}},'Vorschau berechnen (Ausschnitt)');
+  modal('🤖 KI-Hochskalieren',[H('div',{style:'color:var(--dim);font-size:13px'},'Eine KI (Real-ESRGAN) vergrößert die aktive Ebene und erzeugt dabei neue, scharfe Details – ideal für kleine, pixelige oder unscharfe Bilder. Läuft komplett auf dem Gerät, ohne Internet. Auf älteren Tablets kann das einige Minuten dauern.'),
+   H('div',{class:'fr'},H('label',{},'Bildart'),tgl([['foto','Foto (sauber, entrauscht)'],['foto_details','Foto (feine Details)'],['zeichnung','Zeichnung / Comic / Grafik (schneller)']],o,'model')),
+   H('div',{class:'fr'},H('label',{},'Vergrößern'),tgl([[2,'2×'],[4,'4×']],o,'scale',upd)),
+   H('div',{style:'display:grid;grid-template-columns:1fr 1fr;gap:10px'},box(pvA,'Normal vergrößert'),box(pvB,'Mit KI')),pvBtn,info,
+   S.layers.length>1?H('div',{style:'color:var(--dim);font-size:12px'},'Die KI bearbeitet die aktive Ebene „'+l.name+'“; die übrigen Ebenen werden normal vergrößert.'):''],
+   [['Abbrechen'],['Starten',async()=>{const w=S.w*o.scale,h=S.h*o.scale;if(w*h>maxPx){toast('Zu groß für dieses Gerät');return false}closeModal();
+    await busy('KI wird gestartet…',async()=>{$('#busyCancel').style.display='';try{const url=await aiRun(l.c,o.model,o.scale);$('#busyTxt').textContent='Ergebnis wird übernommen…';const im=await urlToImg(url);tfCommit();pushU(docE());
+     for(const L of S.layers){const c=mk(w,h),g2=cx(c);g2.imageSmoothingQuality='high';g2.drawImage(L===l?im:L.c,0,0,w,h);L.c=c;L.x=g2}
+     S.w=w;S.h=h;S.dpi=Math.round(S.dpi*o.scale);S.sel=null;auxResize();afterChange(true);fitView();toast('KI-Hochskalieren fertig: '+w+' × '+h+' px',3500)}finally{$('#busyCancel').style.display='none'}})},'pri']]);upd()};
  if(!A)return;
  document.body.classList.add('apk');
  // Speichern direkt in Bilder / Downloads
