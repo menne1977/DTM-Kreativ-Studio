@@ -1,0 +1,51 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Web-App zusammensetzen
+        run: sh web/build.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: APK bauen
+        run: gradle assembleRelease --no-daemon
+
+      - name: APK umbenennen
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/DTM-Kreativ-Studio-v1.0.${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DTM-Kreativ-Studio-APK
+          path: out/*.apk
+
+      - name: Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: DTM Kreativ-Studio v1.0.${{ github.run_number }}
+          files: out/*.apk
+          body: |
+            APK zum Installieren auf dem Xiaomi Pad 2 (und anderen Android-Geräten ab Android 5).
+            Einfach die .apk herunterladen und öffnen.
+permissions:
+  contents: write
