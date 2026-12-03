@@ -1,6 +1,6 @@
 # DTM Kreativ-Studio
 
-Professionelles Mal- und Bildbearbeitungs-Studio für Android-Tablets (optimiert für das Xiaomi Pad 2, 9,7 Zoll).
+Professionelles Mal- und Bildbearbeitungs-Studio für Android-Tablets (optimiert für das Redmi Pad 2 9.7, läuft auch auf Handys und anderen Tablets).
 
 ## Installieren
 Unter **Releases** die neueste `DTM-Kreativ-Studio-v1.0.x.apk` herunterladen und auf dem Pad öffnen

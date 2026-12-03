@@ -59,9 +59,9 @@ const toPx=(v,u,dpi)=>u==='px'?v:u==='in'?v*dpi:v/UNITS[u]*dpi;
 const fromPx=(px,u,dpi)=>u==='px'?px:u==='in'?px/dpi:px/dpi*UNITS[u];
 
 /* ===================== Neue Datei ===================== */
-const DOCPRE=[['Pad quer','2048×1536 px',2048,1536,'px',132],['Pad hoch','1536×2048 px',1536,2048,'px',132],['Full HD','1920×1080 px',1920,1080,'px',72],['4K','3840×2160 px',3840,2160,'px',72],['Quadrat','2048×2048 px',2048,2048,'px',72],['Insta Post','1080×1350 px',1080,1350,'px',72],['A4 hoch','210×297 mm · 300 dpi',210,297,'mm',300],['A4 quer','297×210 mm · 300 dpi',297,210,'mm',300],['A5 hoch','148×210 mm · 300 dpi',148,210,'mm',300],['A3 hoch','297×420 mm · 200 dpi',297,420,'mm',200],['Foto 10×15','100×150 mm · 300 dpi',100,150,'mm',300],['Foto 13×18','130×180 mm · 300 dpi',130,180,'mm',300],['Postkarte','148×105 mm · 300 dpi',148,105,'mm',300],['Visitenkarte','85×55 mm · 300 dpi',85,55,'mm',300]];
+const DOCPRE=[['Pad quer','2048×1280 px (Redmi Pad 2)',2048,1280,'px',250],['Pad hoch','1280×2048 px (Redmi Pad 2)',1280,2048,'px',250],['Full HD','1920×1080 px',1920,1080,'px',72],['4K','3840×2160 px',3840,2160,'px',72],['Quadrat','2048×2048 px',2048,2048,'px',72],['Insta Post','1080×1350 px',1080,1350,'px',72],['A4 hoch','210×297 mm · 300 dpi',210,297,'mm',300],['A4 quer','297×210 mm · 300 dpi',297,210,'mm',300],['A5 hoch','148×210 mm · 300 dpi',148,210,'mm',300],['A3 hoch','297×420 mm · 200 dpi',297,420,'mm',200],['Foto 10×15','100×150 mm · 300 dpi',100,150,'mm',300],['Foto 13×18','130×180 mm · 300 dpi',130,180,'mm',300],['Postkarte','148×105 mm · 300 dpi',148,105,'mm',300],['Visitenkarte','85×55 mm · 300 dpi',85,55,'mm',300]];
 function newDlg(){
- const o={w:2048,h:1536,u:'px',dpi:132,bg:'white',name:'Unbenannt'};
+ const o={w:2048,h:1280,u:'px',dpi:250,bg:'white',name:'Unbenannt'};
  const wI=H('input',{type:'number',value:o.w,step:'any',min:1}),hI=H('input',{type:'number',value:o.h,step:'any',min:1}),dI=H('input',{type:'number',value:o.dpi,min:30,max:1200});
  const uS=H('select',{},['px','mm','cm','in'].map(u=>H('option',{value:u},u)));const info=H('div',{style:'color:var(--dim);font-size:13px'});
  const nI=H('input',{type:'text',value:o.name,style:'width:240px'});

@@ -43,7 +43,7 @@ jobs:
           name: DTM Kreativ-Studio v1.0.${{ github.run_number }}
           files: out/*.apk
           body: |
-            APK zum Installieren auf dem Xiaomi Pad 2 (und anderen Android-Geräten ab Android 5).
+            APK für Redmi Pad 2, Handys und andere Android-Tablets (ab Android 5).
             Einfach die .apk herunterladen und öffnen.
 permissions:
   contents: write
