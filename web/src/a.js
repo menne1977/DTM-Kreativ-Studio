@@ -103,10 +103,10 @@ function updUndoBtns(){$('#bUndo').disabled=!UNDO.length;$('#bRedo').disabled=!R
 function afterChange(all){S.changed=true;updUndoBtns();renderLayers();thumbs(all);dirty();updDocInfo()}
 
 /* ===================== Ansicht ===================== */
-const view=$('#view');const vg=view.getContext('2d');let DPR=1,SW=0,SH=0,stageRect=null;
+const view=$('#view');const vg=view.getContext('2d',{alpha:false,desynchronized:true});let DPR=1,SW=0,SH=0,stageRect=null;
 let checker=null;
 function lowEnd(){return (navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.hardwareConcurrency||8)<=4}
-function perfCap(){return CFG.perf==='fast'?1:CFG.perf==='mid'?1.5:CFG.perf==='sharp'?2:(lowEnd()?1.25:2)}
+function perfCap(){return CFG.perf==='fast'?1:CFG.perf==='mid'?1.5:CFG.perf==='sharp'?2:(lowEnd()?1.25:((navigator.deviceMemory||8)<=4?1.5:2))}
 let WS='#0e0f11';function readWS(){try{WS=getComputedStyle(document.body).getPropertyValue('--ws').trim()||'#0e0f11'}catch(e){}}
 function mkChecker(){const c=mk(16,16),g=cx(c);g.fillStyle='#fff';g.fillRect(0,0,16,16);g.fillStyle='#d4d4d8';g.fillRect(0,0,8,8);g.fillRect(8,8,8,8);checker=vg.createPattern(c,'repeat')}
 function resizeView(){const st=$('#stage');DPR=Math.min(window.devicePixelRatio||1,perfCap());SW=st.clientWidth;SH=st.clientHeight;view.width=Math.max(1,SW*DPR);view.height=Math.max(1,SH*DPR);stageRect=st.getBoundingClientRect();mkChecker();dirty()}
@@ -145,15 +145,18 @@ function render(){
  if(!hasDoc()){g.fillStyle=WS;g.fillRect(0,0,view.width,view.height);return}
  const z=S.zoom*DPR,ox=S.vx*DPR,oy=S.vy*DPR,rw=S.w*z,rh=S.h*z;
  g.save();
- if(!full){if(!reg){g.restore();return}let x0=Math.floor(ox+reg.x0*z)-3,y0=Math.floor(oy+reg.y0*z)-3,x1=Math.ceil(ox+reg.x1*z)+3,y1=Math.ceil(oy+reg.y1*z)+3;x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(view.width,x1);y1=Math.min(view.height,y1);if(x1<=x0||y1<=y0){g.restore();return}g.beginPath();g.rect(x0,y0,x1-x0,y1-y0);g.clip()}
- g.fillStyle=WS;g.fillRect(0,0,view.width,view.height);
+ let c0=0,c1=0,c2=view.width,c3=view.height;
+ if(!full){if(!reg){g.restore();return}let x0=Math.floor(ox+reg.x0*z)-3,y0=Math.floor(oy+reg.y0*z)-3,x1=Math.ceil(ox+reg.x1*z)+3,y1=Math.ceil(oy+reg.y1*z)+3;x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(view.width,x1);y1=Math.min(view.height,y1);if(x1<=x0||y1<=y0){g.restore();return}g.beginPath();g.rect(x0,y0,x1-x0,y1-y0);g.clip();c0=x0;c1=y0;c2=x1;c3=y1}
+ g.fillStyle=WS;g.fillRect(c0,c1,c2-c0,c3-c1);
  g.fillStyle='rgba(0,0,0,.45)';g.fillRect(ox+5*DPR,oy+5*DPR,rw,rh);
  g.fillStyle=checker;g.fillRect(ox,oy,rw,rh);
  g.setTransform(z,0,0,z,ox,oy);
  g.imageSmoothingEnabled=S.zoom<CFG.pixelZoom;try{g.imageSmoothingQuality=(_lowQ||!CFG.highQ)?'low':'high'}catch(e){}
- for(let i=0;i<S.layers.length;i++){const l=S.layers[i];if(!l.vis)continue;g.globalAlpha=l.op;g.globalCompositeOperation=l.blend;g.drawImage(i===S.ai&&strokeOn?SCR.c:l.c,0,0)}
+ /* nur den sichtbaren/geänderten Dokumentbereich zeichnen */
+ const sx=Math.max(0,Math.floor((c0-ox)/z)-2),sy=Math.max(0,Math.floor((c1-oy)/z)-2),sx1=Math.min(S.w,Math.ceil((c2-ox)/z)+2),sy1=Math.min(S.h,Math.ceil((c3-oy)/z)+2),sw=sx1-sx,sh=sy1-sy,vis=sw>0&&sh>0;
+ if(vis)for(let i=0;i<S.layers.length;i++){const l=S.layers[i];if(!l.vis)continue;g.globalAlpha=l.op;g.globalCompositeOperation=l.blend;g.drawImage(i===S.ai&&strokeOn?SCR.c:l.c,sx,sy,sw,sh,sx,sy,sw,sh)}
  g.globalAlpha=1;g.globalCompositeOperation='source-over';
- if(S.sel){g.drawImage(S.sel.tint,0,0)}
+ if(S.sel&&vis){g.drawImage(S.sel.tint,sx,sy,sw,sh,sx,sy,sw,sh)}
  g.setTransform(1,0,0,1,0,0);
  if(S.sel&&S.sel.bb){const b=S.sel.bb;dash(g,ox+b.x*z,oy+b.y*z,b.w*z,b.h*z)}
  if(selDraft)drawSelDraft(g,z,ox,oy);
