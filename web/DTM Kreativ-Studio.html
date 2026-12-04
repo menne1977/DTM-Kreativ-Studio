@@ -378,7 +378,7 @@ function updUndoBtns(){$('#bUndo').disabled=!UNDO.length;$('#bRedo').disabled=!R
 function afterChange(all){S.changed=true;updUndoBtns();renderLayers();thumbs(all);dirty();updDocInfo()}
 
 /* ===================== Ansicht ===================== */
-const view=$('#view');const vg=view.getContext('2d',{alpha:false,desynchronized:true});let DPR=1,SW=0,SH=0,stageRect=null;
+const view=$('#view');const vg=view.getContext('2d');let DPR=1,SW=0,SH=0,stageRect=null;
 let checker=null;
 function lowEnd(){return (navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.hardwareConcurrency||8)<=4}
 function perfCap(){return CFG.perf==='fast'?1:CFG.perf==='mid'?1.5:CFG.perf==='sharp'?2:(lowEnd()?1.25:((navigator.deviceMemory||8)<=4?1.5:2))}
