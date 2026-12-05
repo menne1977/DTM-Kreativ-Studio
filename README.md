@@ -22,3 +22,7 @@ Unter **Releases** die neueste `DTM-Kreativ-Studio-v1.0.x.apk` herunterladen und
 - `.github/workflows/build.yml` – baut bei jedem Push die APK und legt sie unter Releases ab.
 
 Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer (dann ohne PDF).
+
+## Windows
+`windows/` enthält die Windows-Hülle (Electron). `.github/workflows/windows.yml` baut Setup- und Portable-EXE und legt sie unter Releases ab (`win-v…`).
+KI-Hochskalieren und PDF öffnen gibt es bisher nur in der Android-App.

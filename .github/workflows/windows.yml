@@ -1,0 +1,51 @@
+name: Windows-EXE bauen
+
+on:
+  push:
+    branches: [ main, windows-version ]
+    paths: [ 'web/**', 'windows/**', '.github/workflows/windows.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Web-App zusammensetzen
+        run: |
+          sh web/build.sh
+          cp app/src/main/assets/index.html windows/index.html
+
+      - name: EXE bauen
+        working-directory: windows
+        run: |
+          npm install
+          npm version "1.0.${{ github.run_number }}" --no-git-tag-version
+          npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DTM-Kreativ-Studio-Windows
+          path: windows/dist/*.exe
+
+      - name: Release veröffentlichen
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: DTM Kreativ-Studio für Windows v1.0.${{ github.run_number }}
+          files: windows/dist/*.exe
+          make_latest: 'false'
+          body: |
+            Windows 10/11 (64 Bit). Setup = installieren, Portable = ohne Installation starten.

@@ -1,0 +1,18 @@
+{
+  "name": "dtm-kreativ-studio",
+  "productName": "DTM Kreativ-Studio",
+  "version": "1.0.0",
+  "description": "Mal- und Bildbearbeitungs-Studio",
+  "author": "DTM",
+  "main": "main.js",
+  "scripts": { "dist": "electron-builder --win --publish never" },
+  "devDependencies": { "electron": "^38.0.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "de.dtm.kreativstudio",
+    "files": ["main.js", "index.html"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "icon": "build/icon.png", "target": ["nsis", "portable"] },
+    "nsis": { "artifactName": "DTM-Kreativ-Studio-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "DTM-Kreativ-Studio-Portable-${version}.${ext}" }
+  }
+}

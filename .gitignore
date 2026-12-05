@@ -4,3 +4,6 @@ app/build/
 local.properties
 *.iml
 .idea/
+windows/node_modules/
+windows/dist/
+windows/index.html
