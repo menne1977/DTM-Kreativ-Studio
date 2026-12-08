@@ -18,12 +18,29 @@
     "appId": "de.dtm.kreativstudio",
     "productName": "DTM Kreativ-Studio",
     "copyright": "DTM",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "icon.png", "app/**/*"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "icon.png",
+      "app/**/*"
+    ],
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "icon.png"
     },
@@ -38,14 +55,22 @@
       "artifactName": "DTM-Kreativ-Studio-${version}-portable.exe"
     },
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
       "category": "public.app-category.graphics-design",
       "icon": "icon.png",
-      "identity": null
+      "identity": null,
+      "artifactName": "DTM-Kreativ-Studio-${version}-mac-${arch}.${ext}"
     },
     "dmg": {
-      "title": "DTM Kreativ-Studio",
-      "artifactName": "DTM-Kreativ-Studio-${version}-mac-${arch}.dmg"
+      "title": "DTM Kreativ-Studio"
     }
   }
 }
