@@ -108,9 +108,6 @@ document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target
  if(k==='['){chgSize(-1)}else if(k===']'){chgSize(1)}else if(k==='+'){zoomAt(1.25)}else if(k==='-'){zoomAt(0.8)}else if(k==='x'){swapColors()}else if(KEYS[k])setTool(KEYS[k])});
 document.addEventListener('keyup',e=>{if(e.key===' ')spaceKey=false});
 function chgSize(dir){const o=TO[S.tool];if(o&&o.size){o.size=clamp(Math.round(o.size*(dir>0?1.15:0.87)+dir),1,1500);renderOpts();dirty()}}
-window.addEventListener('paste',e=>{const it=[...(e.clipboardData||{}).items||[]].find(i=>i.type.startsWith('image/'));if(it){e.preventDefault();loadImages([it.getAsFile()],hasDoc()?'layers':'new')}});
-stage.addEventListener('dragover',e=>e.preventDefault());
-stage.addEventListener('drop',e=>{e.preventDefault();const f=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/'));if(f.length)loadImages(f,hasDoc()?'layers':'new')});
 
 /* ===================== Werkzeugleiste ===================== */
 const TOOLS=[

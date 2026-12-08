@@ -117,13 +117,13 @@ function uni(a,x0,y0,x1,y1){if(!a)return{x0,y0,x1,y1};if(x0<a.x0)a.x0=x0;if(y0<a
 function dirtyDoc(x0,y0,x1,y1){_reg=uni(_reg,x0,y0,x1,y1);sched()}
 function dirtyComp(x0,y0,x1,y1){_creg=uni(_creg,x0,y0,x1,y1);dirtyDoc(x0,y0,x1,y1)}
 function interact(){if(!_lowQ){_lowQ=true}clearTimeout(_hqT);_hqT=setTimeout(function f(){if(strokeOn||act||GEST){_hqT=setTimeout(f,200);return}_lowQ=false;dirty()},260)}
-function fitView(){if(!hasDoc())return;const m=30;const z=Math.min((SW-m*2)/S.w,(SH-m*2)/S.h);S.zoom=clamp(z,0.02,32);S.vx=(SW-S.w*S.zoom)/2;S.vy=(SH-S.h*S.zoom)/2;updZoom();dirty()}
+function fitView(){if(!hasDoc())return;const m=42;const z=Math.min((SW-m*2)/S.w,(SH-m*2)/S.h);S.zoom=clamp(z,0.02,32);S.vx=(SW-S.w*S.zoom)/2;S.vy=(SH-S.h*S.zoom)/2;updZoom();dirty()}
 function zoomAt(f,sx=SW/2,sy=SH/2){const dx=(sx-S.vx)/S.zoom,dy=(sy-S.vy)/S.zoom;S.zoom=clamp(S.zoom*f,0.02,32);S.vx=sx-dx*S.zoom;S.vy=sy-dy*S.zoom;updZoom();dirty()}
 function zoomTo(z){zoomAt(z/S.zoom)}
 function updZoom(){$('#zoomLbl').textContent=Math.round(S.zoom*100)+'%'}
 const s2d=(sx,sy)=>({x:(sx-S.vx)/S.zoom,y:(sy-S.vy)/S.zoom});
 const d2s=(x,y)=>({x:x*S.zoom+S.vx,y:y*S.zoom+S.vy});
-function updDocInfo(){$('#docinfo').textContent=hasDoc()?`${S.name}${S.changed?' •':''} — ${S.w}×${S.h}px · ${S.dpi}dpi`:'';$('#emptyHint').style.display=hasDoc()?'none':'flex'}
+function updDocInfo(){try{buildTabs()}catch(e){}$('#docinfo').textContent=hasDoc()?`${S.name}${S.changed?' •':''} — ${S.w}×${S.h}px · ${S.dpi}dpi`:'';$('#emptyHint').style.display=hasDoc()?'none':'flex'}
 function setCursor(p){const c=S.cursor;if(c)dirtyDoc(c.x-c.r,c.y-c.r,c.x+c.r,c.y+c.r);if(p){const o=TO[S.tool];const r=((o&&o.size)||10)/2+6/S.zoom+2;S.cursor={x:p.x,y:p.y,r};dirtyDoc(p.x-r,p.y-r,p.x+r,p.y+r)}else S.cursor=null}
 
 /* Strich-Komposit: nur der geänderte Bereich wird neu zusammengesetzt */

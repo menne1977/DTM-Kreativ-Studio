@@ -50,17 +50,35 @@ function filterDlg(k){const F=FILTERS[k];const l=AL();if(!l)return;const o={};F.
   [['Abbrechen'],['Zurücksetzen',()=>{F.p.forEach(q=>o[q[0]]=q[4]);closeModal();filterDlg(k);return false}],['Anwenden',()=>busy('Filter wird angewendet…',()=>applyFilterToLayer(k,o)),'pri']]);draw()}
 
 /* ===================== HD-Hochskalieren ===================== */
-function upscaleDlg(){const o={f:2,dn:40,sh:60};const info=H('div',{style:'color:var(--dim)'});const upd=()=>{const w=Math.round(S.w*o.f),h=Math.round(S.h*o.f);info.innerHTML=`Neu: <b>${w} × ${h} px</b> (${(w*h/1e6).toFixed(1)} MP)`+(w*h>40e6?' – <span style="color:var(--danger)">zu groß fürs Pad, bitte kleineren Faktor</span>':'')};
- modal('HD-Hochskalieren & Glätten',[H('div',{style:'color:var(--dim);font-size:13px'},'Vergrößert das Bild in mehreren weichen Stufen, entfernt vorher Pixel-Treppen und Rauschen und schärft danach die Kanten nach. Ideal für kleine oder pixelige Bilder vor dem Drucken.'),
-  H('div',{class:'fr'},H('label',{},'Faktor'),tgl([[1,'1× (nur glätten)'],[1.5,'1,5×'],[2,'2×'],[3,'3×'],[4,'4×']],o,'f',upd)),numRow('Glätten vorher',o,'dn',0,100,1),numRow('Nachschärfen',o,'sh',0,200,1),info],
-  [['Abbrechen'],['Hochskalieren',()=>{const w=Math.round(S.w*o.f),h=Math.round(S.h*o.f);if(w*h>40e6||w>12000||h>12000){toast('Ergebnis zu groß');return false}return busy('HD-Berechnung läuft… (kann dauern)',()=>doUpscale(o))},'pri']]);upd()}
-async function doUpscale(o){const nw=Math.round(S.w*o.f),nh=Math.round(S.h*o.f);tfCommit();pushU(docE());
- for(const l of S.layers){let src=l.c;if(o.dn>0){const t=cloneC(src),g=cx(t),id=g.getImageData(0,0,t.width,t.height);FILTERS.smooth.f(id.data,id.width,id.height,{s:o.dn,r:1,e:22});g.putImageData(id,0,0);src=t}
-  let c=src;while(c.width*2<=nw){const n=mk(c.width*2,c.height*2),g=cx(n);g.imageSmoothingQuality='high';g.drawImage(c,0,0,n.width,n.height);c=n}
+function upscaleDlg(){const o={f:2,dn:30,sh:60,blk:true,ed:35};const info=H('div',{style:'color:var(--dim)'});const upd=()=>{const w=Math.round(S.w*o.f),h=Math.round(S.h*o.f);info.innerHTML=`Neu: <b>${w} × ${h} px</b> (${(w*h/1e6).toFixed(1)} MP)`+(w*h>40e6?' – <span style="color:var(--danger)">sehr groß, bitte kleineren Faktor</span>':'')};
+ modal('HD-Hochskalieren & Pixel glätten',[H('div',{style:'color:var(--dim);font-size:13px'},'Löst Pixel-Blöcke auf, vergrößert in mehreren weichen Stufen, glättet die Treppen an den Kanten und schärft danach nach. Ideal für kleine, pixelige oder stark vergrößerte Bilder vor dem Drucken. (Mit „1× nur glätten“ bleibt die Größe gleich.)'),
+  H('div',{class:'fr'},H('label',{},'Faktor'),tgl([[1,'1× (nur glätten)'],[1.5,'1,5×'],[2,'2×'],[3,'3×'],[4,'4×']],o,'f',upd)),
+  H('div',{class:'fr'},chk('Pixel-Blöcke erkennen & auflösen',o,'blk')),
+  numRow('Glätten vorher (Rauschen, JPEG)',o,'dn',0,100,1),numRow('Treppen an Kanten glätten',o,'ed',0,100,1),numRow('Nachschärfen',o,'sh',0,200,1),info],
+  [['Abbrechen'],['Hochskalieren',()=>{const w=Math.round(S.w*o.f),h=Math.round(S.h*o.f);if(w*h>60e6||w>14000||h>14000){toast('Ergebnis zu groß');return false}return busy('HD-Berechnung läuft… (kann dauern)',()=>doUpscale(o))},'pri']]);upd()}
+/* erkennt Bilder, die aus großen Pixelblöcken bestehen (Blockgröße k) */
+function detectBlock(c){const w=c.width,h=c.height;if(w<24||h<24)return 1;const sw=Math.min(w,1200),sh=Math.min(h,1200),x0=Math.max(0,(w-sw)>>1),y0=Math.max(0,(h-sh)>>1);
+ const d=cx(c).getImageData(x0,y0,sw,sh).data;const eq=(i,j)=>Math.abs(d[i]-d[j])+Math.abs(d[i+1]-d[j+1])+Math.abs(d[i+2]-d[j+2])+Math.abs(d[i+3]-d[j+3])<=10;
+ let best=1,bs=0.3;
+ for(let k=2;k<=20;k++){let ie=0,inn=0,be=0,bn=0;
+  for(let y=0;y<sh;y+=3)for(let x=0;x<sw-1;x++){const i=(y*sw+x)*4,e=eq(i,i+4);if((x0+x+1)%k===0){bn++;if(e)be++}else{inn++;if(e)ie++}}
+  for(let x=0;x<sw;x+=3)for(let y=0;y<sh-1;y++){const i=(y*sw+x)*4,e=eq(i,i+sw*4);if((y0+y+1)%k===0){bn++;if(e)be++}else{inn++;if(e)ie++}}
+  const ir=ie/Math.max(1,inn),br=be/Math.max(1,bn);if(ir>0.92&&ir-br>bs+0.02){best=k;bs=ir-br}}
+ return best}
+function deblock(c,k){const w=c.width,h=c.height,nw=Math.ceil(w/k),nh=Math.ceil(h/k),d=cx(c).getImageData(0,0,w,h).data,o=new ImageData(nw,nh),od=o.data;
+ for(let by=0;by<nh;by++)for(let bx=0;bx<nw;bx++){let r=0,g=0,b=0,a=0,n=0;const xe=Math.min(w,bx*k+k),ye=Math.min(h,by*k+k);for(let y=by*k;y<ye;y++)for(let x=bx*k;x<xe;x++){const i=(y*w+x)*4,al=d[i+3];r+=d[i]*al;g+=d[i+1]*al;b+=d[i+2]*al;a+=al;n++}
+  const j=(by*nw+bx)*4;if(a>0){od[j]=r/a;od[j+1]=g/a;od[j+2]=b/a}od[j+3]=a/n}
+ const out=mk(nw,nh);cx(out).putImageData(o,0,0);return out}
+async function doUpscale(o){const nw=Math.round(S.w*o.f),nh=Math.round(S.h*o.f);tfCommit();pushU(docE());let found=0;
+ for(const l of S.layers){let src=l.c;
+  if(o.blk){const k=detectBlock(src);if(k>1){src=deblock(src,k);found=Math.max(found,k)}}
+  if(o.dn>0){const t=cloneC(src),g=cx(t),id=g.getImageData(0,0,t.width,t.height);FILTERS.smooth.f(id.data,id.width,id.height,{s:o.dn,r:1,e:22});g.putImageData(id,0,0);src=t}
+  let c=src;while(c.width*2<=nw&&c.height*2<=nh){const n=mk(c.width*2,c.height*2),g=cx(n);g.imageSmoothingQuality='high';g.drawImage(c,0,0,n.width,n.height);c=n}
   const out=mk(nw,nh),og=cx(out);og.imageSmoothingQuality='high';og.drawImage(c,0,0,nw,nh);
+  if(o.ed>0&&nw*nh<=36e6){const id=og.getImageData(0,0,nw,nh);FILTERS.smooth.f(id.data,nw,nh,{s:o.ed,r:o.f>=2?2:1,e:25});og.putImageData(id,0,0)}
   if(o.sh>0){const id=og.getImageData(0,0,nw,nh);FILTERS.sharp.f(id.data,nw,nh,{a:o.sh,r:Math.max(1,Math.round(o.f))});og.putImageData(id,0,0)}
   l.c=out;l.x=og;await sleep(1)}
- S.w=nw;S.h=nh;S.dpi=Math.round(S.dpi*o.f);S.sel=null;auxResize();afterChange(true);fitView();toast('Fertig: '+nw+' × '+nh+' px')}
+ S.w=nw;S.h=nh;S.dpi=Math.round(S.dpi*o.f);S.sel=null;auxResize();afterChange(true);fitView();toast((found?'Pixel-Blöcke ('+found+'×'+found+') erkannt und geglättet · ':'')+'Fertig: '+nw+' × '+nh+' px')}
 
 /* ===================== Hintergrund entfernen ===================== */
 function bgMask(d,w,h,tol,soft,shrink){

@@ -74,7 +74,7 @@ function newDlg(){
  modal('Neue Datei',[H('div',{class:'fr'},H('label',{},'Name'),nI),pre,H('div',{class:'fr'},H('label',{},'Breite'),wI,H('label',{style:'min-width:auto'},'Höhe'),hI,uS,swap),H('div',{class:'fr'},H('label',{},'Auflösung (dpi)'),dI,H('span',{style:'color:var(--dim);font-size:12px'},'300 = Fotodruck, 150 = Poster, 72 = Bildschirm')),H('div',{class:'fr'},H('label',{},'Hintergrund'),bgT),info],
   [['Abbrechen'],['Erstellen',()=>{const[w,h]=upd();if(w>12000||h>12000||w*h>60e6){toast('Zu groß – max. 12000 px pro Seite / 60 MP');return false}const bg=o.bg==='white'?'#fff':o.bg==='black'?'#000':o.bg==='color'?rgbStr(S.bg,1):null;newDoc(w,h,+dI.value||72,bg,nI.value||'Unbenannt')},'pri']]);upd();
 }
-function newDoc(w,h,dpi,bg,name){tfCommit();S.w=w;S.h=h;S.dpi=dpi;S.name=name||'Unbenannt';S.projId=null;S.sel=null;CLONE.src=null;auxResize();const l=newLayer(bg?'Hintergrund':'Ebene 1');if(bg){l.x.fillStyle=bg;l.x.fillRect(0,0,w,h)}S.layers=[l];S.ai=0;UNDO=[];REDO=[];S.changed=false;afterChange(true);resizeView();fitView();updDocInfo()}
+function newDoc(w,h,dpi,bg,name){try{tabNew()}catch(e){}tfCommit();S.w=w;S.h=h;S.dpi=dpi;S.name=name||'Unbenannt';S.projId=null;S.sel=null;CLONE.src=null;auxResize();const l=newLayer(bg?'Hintergrund':'Ebene 1');if(bg){l.x.fillStyle=bg;l.x.fillRect(0,0,w,h)}S.layers=[l];S.ai=0;UNDO=[];REDO=[];S.changed=false;afterChange(true);S.changed=false;resizeView();fitView();updDocInfo()}
 
 /* ===================== Bilder laden ===================== */
 let openMode='new';
@@ -101,7 +101,7 @@ let CLIP=null;
 function clearSel(){clearLayer()}
 function copySel(cut,toLayer,merged){if(!hasDoc())return;tfCommit();const src=merged?flatten():AL().c;const c=cloneC(src);if(S.sel){const g=cx(c);g.globalCompositeOperation='destination-in';g.drawImage(S.sel.m,0,0)}
  if(toLayer){pushU(docE());const l=newLayer((AL().name||'Ebene')+' Ausschnitt');l.x.drawImage(c,0,0);S.layers.splice(S.ai+1,0,l);S.ai++;afterChange();toast('Neue Ebene aus Auswahl');return}
- CLIP=c;if(cut)clearLayer();toast(cut?'Ausgeschnitten':'Kopiert')}
+ CLIP=c;_intClip=true;try{sysCopy(c)}catch(e){}if(cut)clearLayer();toast(cut?'Ausgeschnitten':'Kopiert')}
 function pasteClip(){if(!CLIP){toast('Zwischenablage leer');return}pushU(docE());const l=newLayer('Eingefügt');l.x.drawImage(CLIP,0,0);S.layers.splice(S.ai+1,0,l);S.ai++;afterChange();setTool('move')}
 
 /* ===================== Bild-Operationen (Dokument) ===================== */
