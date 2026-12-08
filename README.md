@@ -24,3 +24,6 @@ Unter **Releases** die neueste `DTM-Kreativ-Studio-v1.0.x.apk` herunterladen und
 - `.github/workflows/build.yml` – baut bei jedem Push die APK und legt sie unter Releases ab.
 
 Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer (dann ohne PDF).
+
+## Windows und Mac
+`desktop/` ist eine Electron-Hülle um dieselbe Web-App (`.github/workflows/desktop.yml`). Die Installer (Windows `.exe`, Mac `.dmg`) liegen unter Releases als „Desktop v1.0.N“. Die KI-Vergrößerung gibt es nur in der Android-App.
