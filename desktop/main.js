@@ -1,12 +1,15 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, session } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { pathToFileURL } = require('url');
 
 const isMac = process.platform === 'darwin';
 const winOpts = () => ({
   width: 1440, height: 900, minWidth: 900, minHeight: 600,
   backgroundColor: '#0e0f11', title: 'DTM Kreativ-Studio', autoHideMenuBar: true,
   icon: path.join(__dirname, 'icon.png'),
-  webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false }
+  webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false, preload: path.join(__dirname, 'preload.js') }
 });
 
 function hook(win) {
@@ -53,7 +56,44 @@ function buildMenu() {
   ]));
 }
 
+const ALLOW = ['clipboard-read', 'clipboard-sanitized-write', 'local-fonts', 'fullscreen'];
+
+// Installierte Drucker auflisten
+ipcMain.handle('dtm:printers', async (e) => {
+  try { return await e.sender.getPrintersAsync(); } catch (err) { return []; }
+});
+
+// Bild in exakter Größe über einen (wählbaren) Drucker ausgeben
+ipcMain.handle('dtm:print', async (e, o) => {
+  let dir;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dtm-print-'));
+    const png = path.join(dir, 'img.png');
+    fs.writeFileSync(png, Buffer.from(o.bytes));
+    const html = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}' + o.css + '</style></head><body>' +
+      String(o.html).split('__IMG__').join(pathToFileURL(png).href) + '</body></html>';
+    const hp = path.join(dir, 'page.html');
+    fs.writeFileSync(hp, html);
+    const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+    await w.loadFile(hp);
+    await new Promise(r => setTimeout(r, 500));
+    return await new Promise(res => {
+      w.webContents.print({
+        silent: !!o.silent, deviceName: o.deviceName || undefined, printBackground: true,
+        margins: { marginType: 'none' },
+        pageSize: { width: Math.round(o.pw * 1000), height: Math.round(o.ph * 1000) },
+        copies: o.copies || 1, color: o.color !== false,
+        dpi: { horizontal: o.dpi || 600, vertical: o.dpi || 600 }
+      }, (ok, reason) => { try { w.close(); } catch (x) {} setTimeout(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (x) {} }, 90000); res({ ok, error: ok ? '' : reason }); });
+    });
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
 app.whenReady().then(() => {
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(ALLOW.includes(perm)));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => ALLOW.includes(perm));
   buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

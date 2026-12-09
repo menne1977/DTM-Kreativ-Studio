@@ -48,7 +48,7 @@ document.addEventListener('pointerdown',e=>{const p=$('#menuPop');if(p.classList
 
 /* ===================== Dialog-Helfer ===================== */
 let modalOk=null;
-function modal(title,body,buttons){const m=$('#modal');m.innerHTML='';const mb=H('div',{class:'mb'},body);const mf=H('div',{class:'mf'});
+function modal(title,body,buttons){const m=$('#modal');m.innerHTML='';m.className='';const mb=H('div',{class:'mb'},body);const mf=H('div',{class:'mf'});
  for(const[l,f,cls]of buttons){mf.append(H('button',{class:cls||'',onclick:async()=>{const r=f?await f():undefined;if(r!==false)closeModal()}},l))}
  m.append(H('h3',{},title),mb,mf);$('#modalWrap').classList.add('show');return mb}
 function closeModal(){$('#modalWrap').classList.remove('show')}

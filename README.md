@@ -16,7 +16,11 @@ Unter **Releases** die neueste `DTM-Kreativ-Studio-v1.0.x.apk` herunterladen und
 - Hintergrund entfernen, HD-Hochskalieren, Glätten, 30+ Filter
 - Speichern in „Bilder/DTM Kreativ-Studio“, Projekte mit Ebenen, Teilen, Drucken
 - Mehrere Dokumente als Tabs, Bilder per Strg+V oder Drag&Drop einfügen
-- Druck & Druckvorbereitung: hohe Auflösung, Sublimation (gespiegelt, Schnittmarken), DTF (Weiß-Maske, harte Kanten), Mehrfachnutzen, PNG mit dpi
+- Druck-Studio mit Seitenansicht: Papierformat-Liste, Poster-Kacheln, Mehrfachnutzen, Sublimation, DTF (Weiß-Maske), RIP-ähnliche Tintenkanäle (bis 8 Patronen mit Stärke/Kurve/Limit), Farbabgleich, Profile, Testchart, Druckerwahl (Desktop)
+- KI mit eigenen Schlüsseln: Gemini, OpenAI, Claude, Mistral, OpenRouter, eigener Server – Bild erzeugen, per Text bearbeiten, Fragen zum Bild
+- Intelligenter Radierer / Intelligentes Löschen (Inpainting), Kurven, Tonwerte mit Histogramm, HSL je Farbe, Farbbalance, Klarheit, Dunst entfernen
+- 20 weitere Effekte: Halbton-Raster (CMYK), Dithering, Linienraster, Verzerrungen, Bewegungs-/Zoom-Unschärfe, Tilt-Shift, Glitch, Comic …
+- Eigene Schriften (TTF/OTF/WOFF/WOFF2), Farbpalette mit Schattierungen, Harmonien und Verlauf-Bibliothek, Anleitung im Hilfe-Menü
 
 ## Aufbau
 - `web/src/` – Quellcode der Web-App (HTML/CSS/JS). `web/build.sh` setzt sie zu `app/src/main/assets/index.html` zusammen.
