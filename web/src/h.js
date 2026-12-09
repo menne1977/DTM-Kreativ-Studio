@@ -34,7 +34,7 @@ body.focus #tabbar{display:none!important}
  ['pointerdown','pointermove','pointerup','pointercancel','wheel','contextmenu','dblclick'].forEach(t=>tabbar.addEventListener(t,e=>e.stopPropagation()));
  buildTabs();
 })();
-function newWindow(){try{const w=window.open(location.href,'_blank');if(!w)toast('Das Fenster wurde blockiert – erlaube Pop-ups oder nutze die Tabs (＋)')}catch(e){toast('Neues Fenster geht hier nicht – nutze die Tabs oben (＋)')}}
+function newWindow(){try{const w=window.open(location.href.split('#')[0]+'#neu','_blank');if(!w)toast('Das Fenster wurde blockiert – erlaube Pop-ups oder nutze die Tabs (＋)')}catch(e){toast('Neues Fenster geht hier nicht – nutze die Tabs oben (＋)')}}
 
 /* ===================== Einfügen & Ziehen von Bildern ===================== */
 window.addEventListener('blur',()=>{_intClip=false});

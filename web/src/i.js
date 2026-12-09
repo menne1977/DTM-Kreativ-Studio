@@ -93,7 +93,7 @@ function pagesBody(o,r,src){const P=placement(o,r.Wmm,r.Hmm);let h='';const img=
 const MODEDEF={
  norm:{mirror:false,sat:0,bri:0,cut:0,white:false,bgW:false,marks:false,rip:false},
  sub:{mirror:true,sat:15,bri:6,cut:0,white:false,bgW:true,marks:true,rip:true},
- dtf:{mirror:true,sat:0,bri:0,cut:35,white:true,bgW:false,marks:false,rip:true}};
+ dtf:{mirror:true,sat:0,bri:0,cut:35,white:true,bgW:false,marks:false,rip:true,stack:'cw',pass:'two'}};
 const MODEHELP={
  norm:'Normaler Ausdruck: Das Bild wird in hoher Auflösung auf die gewünschte Größe gerechnet und exakt in dieser Größe gedruckt.',
  sub:'Sublimation: gespiegelt, weißer Grund, Farben leicht angehoben (Sublimationstinte wirkt blasser). Schnittmarken helfen beim Zuschneiden.',
@@ -136,20 +136,29 @@ async function produce(o,prev){
   channels.push({label,ink:q.ink,make:()=>{let g;if(q.ink==='W'){if(!wm)return null;g=scaleGray(wm,q.str/100)}else g=inkChannel(dPre||d,P,i);let cc=composeSheet(g,lay,'#fff',false);if(o.mirror)cc=mirrorC(cc);return cc}})})}
  if(o.mirror){c=mirrorC(c);if(white)white=mirrorC(white)}
  return{c,white,channels,dpi:lay.dpi,pixk,wmm:lay.tw/lay.dpi*25.4,hmm:lay.th/lay.dpi*25.4,Wmm:c.width/lay.dpi*25.4,Hmm:c.height/lay.dpi*25.4}}
+function passList(o,r){/* Reihenfolge der Druckdurchgänge */
+ if(o.mode==='dtf'&&r.white&&o.pass!=='one'){const col={label:'Farbe',c:r.c},wh={label:'Weiß',c:r.white};return o.stack==='wc'?[wh,col]:[col,wh]}
+ return[{label:'Farbe',c:r.c}]}
+function askNext(title,text,btn){return new Promise(res=>{modal(title,[H('div',{style:'line-height:1.5'},text)],[['Abbrechen',()=>res(false)],[btn,()=>res(true),'pri']])})}
 async function prodSave(o){await busy('Druckdatei wird berechnet…',async()=>{const r=await produce(o);const mode={norm:'Druck',sub:'Sublimation',dtf:'DTF'}[o.mode];
   const nm=safeName(S.name)+'_'+mode+'_'+Math.round(r.Wmm/10)+'x'+Math.round(r.Hmm/10)+'cm_'+r.dpi+'dpi'+(o.mirror?'_gespiegelt':'');
-  download(await pngDpi(await canvasBlob(r.c,'image/png'),r.dpi),nm+'.png');
-  if(r.white){await sleep(500);download(await pngDpi(await canvasBlob(r.white,'image/png'),r.dpi),nm+'_WEISS-Maske.png')}
+  const ps=passList(o,r);
+  if(ps.length>1){for(let i=0;i<ps.length;i++){if(i)await sleep(500);download(await pngDpi(await canvasBlob(ps[i].c,'image/png'),r.dpi),nm+'_Durchgang'+(i+1)+'_'+ps[i].label.toUpperCase().replace('ß','SS')+'.png')}}
+  else{download(await pngDpi(await canvasBlob(r.c,'image/png'),r.dpi),nm+'.png');
+   if(r.white){await sleep(500);download(await pngDpi(await canvasBlob(r.white,'image/png'),r.dpi),nm+'_WEISS-Maske.png')}}
   if(r.channels)for(const ch of r.channels){const cc=ch.make();if(!cc)continue;await sleep(500);download(await pngDpi(await canvasBlob(cc,'image/png'),r.dpi),nm+'_'+ch.label+'.png')}})}
 async function prodPrint(o){let job=null;const P=ripCur();
- await busy('Druck wird vorbereitet…',async()=>{const r=await produce(o);const b=await canvasBlob(r.c,'image/png');job={b,r}});if(!job)return;const{b,r}=job;
- if(window.dtmDesktop&&window.dtmDesktop.printImage){const bytes=await b.arrayBuffer();const pg=pagesBody(o,r,'__IMG__');
-  const res=await window.dtmDesktop.printImage({bytes,html:pg.html,css:pg.css,pw:pg.P.pw,ph:pg.P.ph,deviceName:P.printer||'',silent:!!(P.silent&&P.printer),copies:P.copies||1,dpi:P.pdpi||600,color:P.color!==false});
-  if(res&&res.ok)toast('An den Drucker gesendet');else toast('Druck fehlgeschlagen: '+((res&&res.error)||'unbekannt'),4000);return}
- const u=URL.createObjectURL(b),pa=$('#printArea'),pg=pagesBody(o,r,u);pa.innerHTML=pg.html;pa.style.padding='0';$('#pageStyle').textContent=pg.css;
- await sleep(300);const im=pa.querySelector('img');if(im&&!im.complete)await new Promise(res=>{im.onload=res;setTimeout(res,2500)});
- try{window.print()}catch(e){toast('Drucken wird hier nicht unterstützt – speichere die PNG-Datei und drucke sie im RIP/Druckprogramm')}
- setTimeout(()=>URL.revokeObjectURL(u),120000)}
+ await busy('Druck wird vorbereitet…',async()=>{const r=await produce(o);const ps=passList(o,r);const bl=[];for(const p of ps)bl.push(await canvasBlob(p.c,'image/png'));job={r,ps,bl}});if(!job)return;const{r,ps,bl}=job;
+ for(let i=0;i<ps.length;i++){
+  if(i>0){const ok=await askNext('Durchgang '+(i+1)+' von '+ps.length+': '+ps[i].label,'Durchgang '+i+' ('+ps[i-1].label+') ist fertig gedruckt.\n\nFilm wieder genau gleich einlegen (nicht drehen), Tinte kurz antrocknen lassen und im Druckertreiber nur '+(ps[i].label==='Weiß'?'die Weiß-Patrone/den Weiß-Kanal':'die Farb-Patronen')+' aktivieren. Dann weiter.','Durchgang '+(i+1)+' drucken');if(!ok)return}
+  const b=bl[i];
+  if(window.dtmDesktop&&window.dtmDesktop.printImage){const bytes=await b.arrayBuffer();const pg=pagesBody(o,r,'__IMG__');
+   const res=await window.dtmDesktop.printImage({bytes,html:pg.html,css:pg.css,pw:pg.P.pw,ph:pg.P.ph,deviceName:P.printer||'',silent:!!(P.silent&&P.printer),copies:P.copies||1,dpi:P.pdpi||600,color:P.color!==false});
+   if(res&&res.ok)toast('Durchgang '+(i+1)+' ('+ps[i].label+') an den Drucker gesendet',2500);else{toast('Druck fehlgeschlagen: '+((res&&res.error)||'unbekannt'),4000);return}continue}
+  const u=URL.createObjectURL(b),pa=$('#printArea'),pg=pagesBody(o,r,u);pa.innerHTML=pg.html;pa.style.padding='0';$('#pageStyle').textContent=pg.css;
+  await sleep(300);const im=pa.querySelector('img');if(im&&!im.complete)await new Promise(res=>{im.onload=res;setTimeout(res,2500)});
+  try{window.print()}catch(e){toast('Drucken wird hier nicht unterstützt – speichere die PNG-Datei und drucke sie im RIP/Druckprogramm');return}
+  setTimeout(()=>URL.revokeObjectURL(u),120000)}}
 
 /* ---- Testchart zum Farbabgleich ---- */
 function makeTestChart(){const W=2400,Hh=1700;newDoc(W,Hh,300,'#ffffff','Testchart');const l=AL(),g=l.x;g.clearRect(0,0,W,Hh);

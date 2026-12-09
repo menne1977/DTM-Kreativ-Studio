@@ -91,6 +91,8 @@ ipcMain.handle('dtm:print', async (e, o) => {
   }
 });
 
+app.on('web-contents-created', (e, wc) => { wc.on('will-prevent-unload', ev => ev.preventDefault()); });
+
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(ALLOW.includes(perm)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => ALLOW.includes(perm));

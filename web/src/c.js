@@ -124,8 +124,8 @@ function setTool(t){if(S.tool==='move'&&t!=='move')tfCommit();S.tool=t;CLONE.set
 function stepper(label,obj,key,min,max,step,fmt,onch){
  const v=()=>fmt?fmt(obj[key]):obj[key];const b=H('b',{},String(v()));
  const set=nv=>{obj[key]=clamp(Math.round(nv/step)*step,min,max);if(step<1)obj[key]=+obj[key].toFixed(3);b.textContent=v();onch&&onch(obj[key]);dirty()};
- const rep=(dir)=>{let t,n=0;const go=()=>{const s=obj[key]>200&&step>=1?Math.max(step,Math.round(obj[key]*0.05)):step;set(obj[key]+dir*s*(n>8?3:1));n++;t=setTimeout(go,n===1?380:70)};return{down:e=>{e.preventDefault();go()},up:()=>clearTimeout(t)}};
- const mkB=(txt,dir)=>{const r=rep(dir);const bt=H('button',{onpointerdown:r.down,onpointerup:r.up,onpointerleave:r.up,onpointercancel:r.up},txt);return bt};
+ const rep=(dir,getBt)=>{let t=0,n=0;const stop=()=>{clearTimeout(t);t=0;window.removeEventListener('pointerup',stop,true);window.removeEventListener('pointercancel',stop,true)};const go=()=>{const bt=getBt();if(!bt||!bt.isConnected){stop();return}const s=obj[key]>200&&step>=1?Math.max(step,Math.round(obj[key]*0.05)):step;set(obj[key]+dir*s*(n>8?3:1));n++;if(!bt.isConnected){stop();return}t=setTimeout(go,n===1?380:70)};return{down:e=>{e.preventDefault();stop();n=0;window.addEventListener('pointerup',stop,true);window.addEventListener('pointercancel',stop,true);go()},up:stop}};
+ const mkB=(txt,dir)=>{let bt;const r=rep(dir,()=>bt);bt=H('button',{onpointerdown:r.down,onpointerup:r.up,onpointerleave:r.up,onpointercancel:r.up},txt);return bt};
  b.addEventListener('click',e=>sliderPop(e.target,label,obj[key],min,max,step,nv=>set(nv)));
  return H('div',{class:'stp'},H('span',{},label),mkB('−',-1),b,mkB('+',1));
 }

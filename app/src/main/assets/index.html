@@ -800,8 +800,8 @@ function setTool(t){if(S.tool==='move'&&t!=='move')tfCommit();S.tool=t;CLONE.set
 function stepper(label,obj,key,min,max,step,fmt,onch){
  const v=()=>fmt?fmt(obj[key]):obj[key];const b=H('b',{},String(v()));
  const set=nv=>{obj[key]=clamp(Math.round(nv/step)*step,min,max);if(step<1)obj[key]=+obj[key].toFixed(3);b.textContent=v();onch&&onch(obj[key]);dirty()};
- const rep=(dir)=>{let t,n=0;const go=()=>{const s=obj[key]>200&&step>=1?Math.max(step,Math.round(obj[key]*0.05)):step;set(obj[key]+dir*s*(n>8?3:1));n++;t=setTimeout(go,n===1?380:70)};return{down:e=>{e.preventDefault();go()},up:()=>clearTimeout(t)}};
- const mkB=(txt,dir)=>{const r=rep(dir);const bt=H('button',{onpointerdown:r.down,onpointerup:r.up,onpointerleave:r.up,onpointercancel:r.up},txt);return bt};
+ const rep=(dir,getBt)=>{let t=0,n=0;const stop=()=>{clearTimeout(t);t=0;window.removeEventListener('pointerup',stop,true);window.removeEventListener('pointercancel',stop,true)};const go=()=>{const bt=getBt();if(!bt||!bt.isConnected){stop();return}const s=obj[key]>200&&step>=1?Math.max(step,Math.round(obj[key]*0.05)):step;set(obj[key]+dir*s*(n>8?3:1));n++;if(!bt.isConnected){stop();return}t=setTimeout(go,n===1?380:70)};return{down:e=>{e.preventDefault();stop();n=0;window.addEventListener('pointerup',stop,true);window.addEventListener('pointercancel',stop,true);go()},up:stop}};
+ const mkB=(txt,dir)=>{let bt;const r=rep(dir,()=>bt);bt=H('button',{onpointerdown:r.down,onpointerup:r.up,onpointerleave:r.up,onpointercancel:r.up},txt);return bt};
  b.addEventListener('click',e=>sliderPop(e.target,label,obj[key],min,max,step,nv=>set(nv)));
  return H('div',{class:'stp'},H('span',{},label),mkB('−',-1),b,mkB('+',1));
 }
@@ -1211,7 +1211,7 @@ function init(){
  $('#hNew').onclick=newDlg;$('#hOpen').onclick=()=>openImages('new');$('#hProj').onclick=gallery;
  buildMenubar();buildTools();buildLayerBar();applyCfgUI();resizeView();buildColor();renderOpts();renderLayers();updUndoBtns();updDocInfo();setupAutosave();checkAutosave();
  new ResizeObserver(()=>{resizeView()}).observe($('#stage'));window.addEventListener('resize',()=>{detectLayout();setTimeout(resizeView,50)});
- window.addEventListener('beforeunload',e=>{if(S.changed&&hasDoc()){e.preventDefault();e.returnValue=''}});
+ 
  document.addEventListener('visibilitychange',async()=>{if(document.hidden&&hasDoc()&&S.changed&&CFG.autosave>0){try{const o=await serialize();o.id='autosave';await DB.put(o)}catch(e){}}});
 }
 init();
@@ -1328,7 +1328,7 @@ body.focus #tabbar{display:none!important}
  ['pointerdown','pointermove','pointerup','pointercancel','wheel','contextmenu','dblclick'].forEach(t=>tabbar.addEventListener(t,e=>e.stopPropagation()));
  buildTabs();
 })();
-function newWindow(){try{const w=window.open(location.href,'_blank');if(!w)toast('Das Fenster wurde blockiert – erlaube Pop-ups oder nutze die Tabs (＋)')}catch(e){toast('Neues Fenster geht hier nicht – nutze die Tabs oben (＋)')}}
+function newWindow(){try{const w=window.open(location.href.split('#')[0]+'#neu','_blank');if(!w)toast('Das Fenster wurde blockiert – erlaube Pop-ups oder nutze die Tabs (＋)')}catch(e){toast('Neues Fenster geht hier nicht – nutze die Tabs oben (＋)')}}
 
 /* ===================== Einfügen & Ziehen von Bildern ===================== */
 window.addEventListener('blur',()=>{_intClip=false});
@@ -1476,7 +1476,7 @@ function pagesBody(o,r,src){const P=placement(o,r.Wmm,r.Hmm);let h='';const img=
 const MODEDEF={
  norm:{mirror:false,sat:0,bri:0,cut:0,white:false,bgW:false,marks:false,rip:false},
  sub:{mirror:true,sat:15,bri:6,cut:0,white:false,bgW:true,marks:true,rip:true},
- dtf:{mirror:true,sat:0,bri:0,cut:35,white:true,bgW:false,marks:false,rip:true}};
+ dtf:{mirror:true,sat:0,bri:0,cut:35,white:true,bgW:false,marks:false,rip:true,stack:'cw',pass:'two'}};
 const MODEHELP={
  norm:'Normaler Ausdruck: Das Bild wird in hoher Auflösung auf die gewünschte Größe gerechnet und exakt in dieser Größe gedruckt.',
  sub:'Sublimation: gespiegelt, weißer Grund, Farben leicht angehoben (Sublimationstinte wirkt blasser). Schnittmarken helfen beim Zuschneiden.',
@@ -1519,20 +1519,29 @@ async function produce(o,prev){
   channels.push({label,ink:q.ink,make:()=>{let g;if(q.ink==='W'){if(!wm)return null;g=scaleGray(wm,q.str/100)}else g=inkChannel(dPre||d,P,i);let cc=composeSheet(g,lay,'#fff',false);if(o.mirror)cc=mirrorC(cc);return cc}})})}
  if(o.mirror){c=mirrorC(c);if(white)white=mirrorC(white)}
  return{c,white,channels,dpi:lay.dpi,pixk,wmm:lay.tw/lay.dpi*25.4,hmm:lay.th/lay.dpi*25.4,Wmm:c.width/lay.dpi*25.4,Hmm:c.height/lay.dpi*25.4}}
+function passList(o,r){/* Reihenfolge der Druckdurchgänge */
+ if(o.mode==='dtf'&&r.white&&o.pass!=='one'){const col={label:'Farbe',c:r.c},wh={label:'Weiß',c:r.white};return o.stack==='wc'?[wh,col]:[col,wh]}
+ return[{label:'Farbe',c:r.c}]}
+function askNext(title,text,btn){return new Promise(res=>{modal(title,[H('div',{style:'line-height:1.5'},text)],[['Abbrechen',()=>res(false)],[btn,()=>res(true),'pri']])})}
 async function prodSave(o){await busy('Druckdatei wird berechnet…',async()=>{const r=await produce(o);const mode={norm:'Druck',sub:'Sublimation',dtf:'DTF'}[o.mode];
   const nm=safeName(S.name)+'_'+mode+'_'+Math.round(r.Wmm/10)+'x'+Math.round(r.Hmm/10)+'cm_'+r.dpi+'dpi'+(o.mirror?'_gespiegelt':'');
-  download(await pngDpi(await canvasBlob(r.c,'image/png'),r.dpi),nm+'.png');
-  if(r.white){await sleep(500);download(await pngDpi(await canvasBlob(r.white,'image/png'),r.dpi),nm+'_WEISS-Maske.png')}
+  const ps=passList(o,r);
+  if(ps.length>1){for(let i=0;i<ps.length;i++){if(i)await sleep(500);download(await pngDpi(await canvasBlob(ps[i].c,'image/png'),r.dpi),nm+'_Durchgang'+(i+1)+'_'+ps[i].label.toUpperCase().replace('ß','SS')+'.png')}}
+  else{download(await pngDpi(await canvasBlob(r.c,'image/png'),r.dpi),nm+'.png');
+   if(r.white){await sleep(500);download(await pngDpi(await canvasBlob(r.white,'image/png'),r.dpi),nm+'_WEISS-Maske.png')}}
   if(r.channels)for(const ch of r.channels){const cc=ch.make();if(!cc)continue;await sleep(500);download(await pngDpi(await canvasBlob(cc,'image/png'),r.dpi),nm+'_'+ch.label+'.png')}})}
 async function prodPrint(o){let job=null;const P=ripCur();
- await busy('Druck wird vorbereitet…',async()=>{const r=await produce(o);const b=await canvasBlob(r.c,'image/png');job={b,r}});if(!job)return;const{b,r}=job;
- if(window.dtmDesktop&&window.dtmDesktop.printImage){const bytes=await b.arrayBuffer();const pg=pagesBody(o,r,'__IMG__');
-  const res=await window.dtmDesktop.printImage({bytes,html:pg.html,css:pg.css,pw:pg.P.pw,ph:pg.P.ph,deviceName:P.printer||'',silent:!!(P.silent&&P.printer),copies:P.copies||1,dpi:P.pdpi||600,color:P.color!==false});
-  if(res&&res.ok)toast('An den Drucker gesendet');else toast('Druck fehlgeschlagen: '+((res&&res.error)||'unbekannt'),4000);return}
- const u=URL.createObjectURL(b),pa=$('#printArea'),pg=pagesBody(o,r,u);pa.innerHTML=pg.html;pa.style.padding='0';$('#pageStyle').textContent=pg.css;
- await sleep(300);const im=pa.querySelector('img');if(im&&!im.complete)await new Promise(res=>{im.onload=res;setTimeout(res,2500)});
- try{window.print()}catch(e){toast('Drucken wird hier nicht unterstützt – speichere die PNG-Datei und drucke sie im RIP/Druckprogramm')}
- setTimeout(()=>URL.revokeObjectURL(u),120000)}
+ await busy('Druck wird vorbereitet…',async()=>{const r=await produce(o);const ps=passList(o,r);const bl=[];for(const p of ps)bl.push(await canvasBlob(p.c,'image/png'));job={r,ps,bl}});if(!job)return;const{r,ps,bl}=job;
+ for(let i=0;i<ps.length;i++){
+  if(i>0){const ok=await askNext('Durchgang '+(i+1)+' von '+ps.length+': '+ps[i].label,'Durchgang '+i+' ('+ps[i-1].label+') ist fertig gedruckt.\n\nFilm wieder genau gleich einlegen (nicht drehen), Tinte kurz antrocknen lassen und im Druckertreiber nur '+(ps[i].label==='Weiß'?'die Weiß-Patrone/den Weiß-Kanal':'die Farb-Patronen')+' aktivieren. Dann weiter.','Durchgang '+(i+1)+' drucken');if(!ok)return}
+  const b=bl[i];
+  if(window.dtmDesktop&&window.dtmDesktop.printImage){const bytes=await b.arrayBuffer();const pg=pagesBody(o,r,'__IMG__');
+   const res=await window.dtmDesktop.printImage({bytes,html:pg.html,css:pg.css,pw:pg.P.pw,ph:pg.P.ph,deviceName:P.printer||'',silent:!!(P.silent&&P.printer),copies:P.copies||1,dpi:P.pdpi||600,color:P.color!==false});
+   if(res&&res.ok)toast('Durchgang '+(i+1)+' ('+ps[i].label+') an den Drucker gesendet',2500);else{toast('Druck fehlgeschlagen: '+((res&&res.error)||'unbekannt'),4000);return}continue}
+  const u=URL.createObjectURL(b),pa=$('#printArea'),pg=pagesBody(o,r,u);pa.innerHTML=pg.html;pa.style.padding='0';$('#pageStyle').textContent=pg.css;
+  await sleep(300);const im=pa.querySelector('img');if(im&&!im.complete)await new Promise(res=>{im.onload=res;setTimeout(res,2500)});
+  try{window.print()}catch(e){toast('Drucken wird hier nicht unterstützt – speichere die PNG-Datei und drucke sie im RIP/Druckprogramm');return}
+  setTimeout(()=>URL.revokeObjectURL(u),120000)}}
 
 /* ---- Testchart zum Farbabgleich ---- */
 function makeTestChart(){const W=2400,Hh=1700;newDoc(W,Hh,300,'#ffffff','Testchart');const l=AL(),g=l.x;g.clearRect(0,0,W,Hh);
@@ -1626,14 +1635,20 @@ function printDlg(keep){if(!hasDoc())return;
   ...(o.layout==='poster'?[numRow('Überlappung (mm)',o,'overlap',0,40,1,refresh)]:[]),
   H('div',{class:'fr'},H('label',{},'Position'),tgl([['c','Mitte'],['tc','Oben Mitte'],['tl','Oben links']],o,'align',refresh)),
   H('h4',{},'Mehrfachnutzen (Bogen / Rolle)'),
-  numRow('Anzahl der Nutzen',o,'n',1,200,1,rerender),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
+  numRow('Anzahl der Nutzen',o,'n',1,200,1,refresh),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
  const setMode=m=>{Object.assign(o,MODEDEF[m]);o.mode=m;rerender()};
  const TAB1=()=>[
   H('h4',{},'Verfahren'),H('div',{class:'fr'},tgl([['norm','Normal drucken'],['sub','Sublimation'],['dtf','DTF-Film']],o,'mode',setMode)),
   H('div',{class:'note'},MODEHELP[o.mode]),
   H('div',{class:'fr'},chk('Spiegeln',o,'mirror',refresh),chk('Tinten-Profil & Farbabgleich anwenden',o,'rip',refresh)),
   ...(o.mode==='sub'?[numRow('Farben kräftiger (%)',o,'sat',0,60,1,refresh),numRow('Heller (%)',o,'bri',0,30,1,refresh),H('div',{class:'fr'},chk('Weißer Hintergrund',o,'bgW',refresh),chk('Schnittmarken',o,'marks',refresh))]:[]),
-  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),H('div',{class:'note'},'Weiß-Dichte, Verkleinern/Vergrößern und Versatz stellst du unter „Tinten & Farbe“ ein.')]:[]),
+  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),
+   H('h4',{},'Aufbau & Reihenfolge (wie im RIP)'),
+   H('div',{class:'fr'},H('label',{},'Schichtfolge'),tgl([['cw','Farbe zuerst → Weiß darüber'],['wc','Weiß zuerst → Farbe darüber']],o,'stack',v=>{o.mirror=v==='cw';rerender()})),
+   H('div',{class:'note'},o.stack==='wc'?'Weiß wird zuerst gedruckt, Farbe kommt darüber. Bild bleibt ungespiegelt (Betrachtung von der Druckseite, z. B. Klebe-/Direktfolie).':'Standard-DTF: Auf dem Film liegt die Farbe unten (wird beim Übertragen oben sichtbar), das Weiß wird danach darübergedruckt. Bild wird gespiegelt.'),
+   H('div',{class:'fr'},H('label',{},'Druckdurchgänge'),tgl([['two','Zwei getrennte Durchgänge'],['one','Ein Durchgang']],o,'pass',rerender)),
+   H('div',{class:'note'},o.pass==='one'?'Farbe und Weiß in einem Lauf (Weiß-Maske wird zusätzlich als eigene Datei mitgespeichert). Dein Drucker/RIP legt das Weiß dann selbst darüber.':'Durchgang 1 druckt '+(o.stack==='wc'?'nur Weiß':'nur Farbe')+', Durchgang 2 druckt '+(o.stack==='wc'?'nur Farbe':'nur Weiß')+' – genau übereinander, ohne dass Weiß im selben Zug über die frische Farbe fährt. Zwischen den Durchgängen wirst du gefragt.'),
+   H('div',{class:'note'},'Weiß-Dichte, Verkleinern/Vergrößern und Versatz stellst du unter „Tinten & Farbe“ ein.')]:[]),
   H('div',{class:'fr'},H('label',{},'Ansicht'),tgl([['c','Farbe'],['w','Weiß-Maske']],o,'view',refresh),H('span',{class:'note'},o.mirror?'Vorschau gespiegelt – so geht es zum Drucker':''))];
  const rv=()=>{ripSave();refresh()};
  const TAB2=()=>{const P=ripCur(),names=Object.keys(RIPDB.list);let nm=P.name||RIPDB.cur;const out=[];
@@ -1670,7 +1685,7 @@ function printDlg(keep){if(!hasDoc())return;
  const bar=H('div',{class:'ps-tabs'});
  const renderTab=()=>{bar.innerHTML='';TABS.forEach(([n],i)=>bar.append(H('button',{class:tab===i?'on':'',onclick:()=>{tab=i;o.tab=i;renderTab()}},n)));setBox.innerHTML='';setBox.append(...TABS[tab][1]())};
  const body=H('div',{class:'ps'},H('div',{class:'ps-prev'},pgBox,info),H('div',{style:'min-width:0'},bar,setBox));
- modal('Drucken & Druckvorbereitung',[body],[['Abbrechen'],['Drucken',async()=>{closeModal();await prodPrint(o);return false}],['PNG speichern'+(o.mode==='dtf'&&o.white?' (+ Weiß)':''),async()=>{await prodSave(o)},'pri']]);
+ modal('Drucken & Druckvorbereitung',[body],[['Abbrechen'],['Zurücksetzen',()=>{_prodO=null;closeModal();setTimeout(()=>printDlg(),20);return false}],['Drucken',async()=>{closeModal();await prodPrint(o);return false}],['PNG speichern'+(o.mode==='dtf'&&o.white?' (+ Weiß)':''),async()=>{await prodSave(o)},'pri']]);
  $('#modal').classList.add('wide');renderTab();refresh()}
 /* ===================== KI-Anbieter (eigene API-Schlüssel) ===================== */
 var AIDB=(()=>{let d={};try{d=JSON.parse(localStorage.getItem('dtmAI')||'{}')}catch(e){}d.keys=d.keys||{};d.models=d.models||{};d.urls=d.urls||{};d.cur=d.cur||'gemini';return d})();
@@ -2015,6 +2030,36 @@ try{const k=Object.keys(MENUS);MENUS['Extras']=[['Farbpalette, Schattierungen & 
 try{KEYS.f1='';document.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();helpDlg()}})}catch(e){}
 try{const pb=$('#recent');if(pb&&!$('#palBtn')){pb.after(H('button',{id:'palBtn',style:'margin:4px 0;width:100%',onclick:()=>palDlg(0)},'🎨 Palette · Schattierungen · Verläufe'))}}catch(e){}
 try{buildMenubar()}catch(e){}
+/* ===================== Sitzung automatisch sichern & wiederherstellen ===================== */
+var SESS={on:location.hash!=='#neu',db:null,t:0,busy:false,restoring:false};
+function sOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('dtmSession',1);r.onupgradeneeded=()=>r.result.createObjectStore('s',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function sTx(mode,fn){const d=SESS.db||(SESS.db=await sOpen());return new Promise((res,rej)=>{const t=d.transaction('s',mode),q=fn(t.objectStore('s'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})}
+async function recOf(s){const layers=[];for(const l of s.layers)layers.push({name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,blob:await canvasBlob(l.c,'image/png')});return{w:s.w,h:s.h,dpi:s.dpi,name:s.name,projId:s.projId||null,changed:!!s.changed,layers}}
+async function sessSave(){if(!SESS.on||SESS.restoring)return;if(SESS.busy){sessTouch();return}if(strokeOn||(typeof act!=='undefined'&&act&&act.kind&&act.kind!=='none')){sessTouch(800);return}SESS.busy=true;
+ try{tfCommit();const docs=[];let cur=curTab;
+  if(DOCS.length){for(let i=0;i<DOCS.length;i++){const d=i===curTab?S:DOCS[i];if(d&&d.layers&&d.w)docs.push(await recOf(d));else if(i<curTab)cur--}}else if(hasDoc())docs.push(await recOf(S));
+  if(!docs.length)await sTx('readwrite',s=>s.delete('session'));else await sTx('readwrite',s=>s.put({id:'session',date:Date.now(),cur:Math.max(0,Math.min(cur,docs.length-1)),docs}))}catch(e){}SESS.busy=false}
+function sessTouch(ms){if(!SESS.on||SESS.restoring)return;clearTimeout(SESS.t);SESS.t=setTimeout(sessSave,ms||2500)}
+async function sessRestore(){if(!SESS.on)return;let rec;try{rec=await sTx('readonly',s=>s.get('session'))}catch(e){return}if(!rec||!rec.docs||!rec.docs.length||hasDoc())return;
+ SESS.restoring=true;try{await busy('Letzte Fenster werden wiederhergestellt …',async()=>{for(const d of rec.docs){await deserialize(d);S.projId=d.projId||null;S.changed=!!d.changed;buildTabs()}
+   if(rec.cur>=0&&rec.cur<DOCS.length&&rec.cur!==curTab)tabSwitch(rec.cur);buildTabs();updDocInfo()});toast('Deine zuletzt offenen Fenster sind wieder da ('+rec.docs.length+')',3000)}catch(e){toast('Wiederherstellen nicht möglich')}SESS.restoring=false}
+(function(){const wrap=(n)=>{const f=window[n];if(typeof f!=='function')return;window[n]=function(){const r=f.apply(this,arguments);sessTouch();return r}};['pushU','afterChange','buildTabs','afterStroke'].forEach(wrap);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(SESS.t);sessSave()}});window.addEventListener('pagehide',()=>{clearTimeout(SESS.t);sessSave()});
+ window.addEventListener('beforeunload',()=>{clearTimeout(SESS.t);sessSave()});setTimeout(sessRestore,250)})();
+/* ===================== Hinweise nach 2 Sekunden Mauszeiger ===================== */
+var TIPSON=(()=>{try{return localStorage.getItem('dtmTips')!=='0'}catch(e){return true}})();
+var TIPSEL=[['#svBox','Farbfläche: links/rechts = Sättigung, oben/unten = Helligkeit. Gewählte Farbe landet im Vordergrund.'],['#hueBox','Farbton-Leiste: wählt die Grundfarbe (Rot, Gelb, Grün, Blau …).'],['#alphaBox','Deckkraft der Farbe: links durchsichtig, rechts voll deckend.'],['#hexIn','Farbe als Hex-Code eingeben, z. B. #FF8800.'],['#palette','Farbfelder: Antippen übernimmt die Farbe.'],['#recent','Zuletzt benutzte Farben.'],['#shades','Schattierungen der aktuellen Farbe.'],['#colorPanel .ph','Farbfenster: Vorder- und Hintergrundfarbe wählen, mischen und merken.'],['#layerPanel .ph','Ebenenfenster: Alle Bildschichten übereinander. Reihenfolge ändern, ein-/ausblenden, Deckkraft und Mischmodus.'],['#layerList','Ebenenliste: Antippen wählt die Ebene, Auge blendet sie aus, ziehen sortiert um.'],['#blendSel','Mischmodus der Ebene: bestimmt, wie sie sich mit den Ebenen darunter verrechnet.'],['#opts','Werkzeugoptionen: Größe, Härte, Deckkraft und mehr für das gewählte Werkzeug.'],['#toolGrid','Werkzeugleiste: Pinsel, Auswahl, Radierer, Verlauf, Text, intelligenter Radierer u. v. m.'],['#docinfo','Dokumentinfo: Name, Größe in Pixeln und Auflösung (dpi).'],['#zoomLbl','Zoomstufe. Antippen wechselt zwischen „Einpassen“ und 100 %.'],['#menubar','Menüleiste: Datei, Bearbeiten, Bild, Ebene, Auswahl, Filter, KI, Ansicht, Extras, Hilfe.'],['#view','Arbeitsfläche: hier malen. Zwei Finger = zoomen/verschieben, Leertaste+Ziehen = Hand.'],['#ps-pg,.ps-pg','Seitenansicht: So liegt dein Bild auf dem Papier. Rot gestrichelt = Poster-Kachelränder, blau = Bildrand.'],['.ps-tabs','Reiter des Druck-Studios: Papier & Größe, Verfahren, Tinten & Farbe, Drucker.'],['#modal h3,#modal .mh','Fenstertitel.']];
+var TIPTXT={'Datei':'Neu, Öffnen, Speichern, Exportieren, Drucken.','Bearbeiten':'Rückgängig, Kopieren, Einfügen, Transformieren, intelligentes Löschen.','Bild':'Größe, Leinwand, Drehen, Hochskalieren, Hintergrund entfernen.','Ebene':'Ebenen anlegen, duplizieren, verbinden, Effekte.','Auswahl':'Auswahl verfeinern, umkehren, abrunden, weich machen.','Filter':'Korrekturen und Effekte: Kurven, Tonwerte, Raster, Verzerren u. v. m.','KI':'KI-Assistent mit deinen API-Schlüsseln: Bilder erzeugen, bearbeiten, Fragen zum Bild.','Ansicht':'Zoom, Seitenleiste, Vollbild, Einstellungen.','Extras':'Farbpalette & Verläufe, Schriften, Pro-Werkzeuge.','Hilfe':'Anleitung, Tastenkürzel, Über.',
+'Abbrechen':'Schließt das Fenster ohne Änderung.','Anwenden':'Übernimmt die Einstellung ins Bild.','Zurücksetzen':'Setzt alle Werte dieses Fensters auf den Anfang zurück.','Drucken':'Schickt das Bild mit diesen Einstellungen an den Drucker.','Papier & Größe':'Papierformat, Bildgröße, Auflösung, Seitenaufteilung und Mehrfachnutzen.','Verfahren':'Normal, Sublimation oder DTF – mit Spiegeln, Weiß-Maske, Schichtfolge.','Tinten & Farbe':'Patronen-Zuordnung, Stärke, Farbabgleich, Weiß-Unterlage, Profile.','Drucker':'Druckerauswahl und Direktdruck (Windows/Mac-App).','Dokumentgröße':'Setzt die Druckbreite auf die Größe des Dokuments bei seiner dpi.','Aufs Papier einpassen':'Skaliert das Bild so, dass es genau aufs Papier passt.','Volle Papierbreite':'Bild so breit wie das Papier (abzüglich Rand).','Einpassen':'Bild wird auf eine Seite verkleinert.','Originalgröße':'Bild in echter Größe; ragt es über, wird abgeschnitten.','Poster (Kacheln)':'Teilt ein großes Bild auf mehrere Seiten mit Überlappung.','Zwei getrennte Durchgänge':'Erst Farbe, dann Weiß als zweiter Druck – Weiß fährt nicht im selben Zug über frische Farbe.','Ein Durchgang':'Farbe und Weiß in einem Lauf (RIP/Drucker legt Weiß selbst darüber).','Farbe zuerst → Weiß darüber':'Standard-DTF: erst Farbe auf den Film, danach Weiß darüber. Bild gespiegelt.','Weiß zuerst → Farbe darüber':'Weiß zuerst, Farbe danach darüber. Bild ungespiegelt.','Als Profil speichern':'Speichert Patronen, Farbabgleich und Weiß-Einstellungen unter dem Namen.','Exportieren':'Speichert das Profil als Datei zum Weitergeben.','Importieren':'Lädt ein gespeichertes Profil.','Testchart als neues Dokument':'Erzeugt eine Testvorlage mit Farbfeldern und Verläufen zum Abgleich.','Profil zurücksetzen':'Stellt das Profil auf die Werkseinstellung.','Los':'Startet die KI-Anfrage.','Schlüssel & Modelle …':'API-Schlüssel und Modellnamen der KI-Anbieter eintragen.','Spiegeln':'Bild seitenverkehrt ausgeben (nötig für Sublimation/DTF).','Pixel-Blöcke auflösen (kleine Bilder)':'Glättet sichtbare Pixelblöcke bei kleinen Bildern vor dem Vergrößern.','Weiß-Maske für weiße Unterlage':'Erzeugt die Weiß-Unterlage unter allen nicht transparenten Bildteilen.'};
+(function(){const tip=H('div',{id:'dtmTip',style:'position:fixed;z-index:99999;max-width:270px;background:#111318;color:#f2f3f6;border:1px solid #444a58;border-radius:9px;padding:8px 11px;font-size:12.5px;line-height:1.4;box-shadow:0 6px 20px #0009;pointer-events:none;display:none'});document.body.append(tip);let tm=0,cur=null,mx=0,my=0;
+ const find=(el)=>{for(let n=el,i=0;n&&n!==document.body&&i<7;n=n.parentElement,i++){if(n.id==='dtmTip')return null;if(n.dataset&&n.dataset.tip)return[n,n.dataset.tip];if(n.hasAttribute&&n.hasAttribute('title')&&n.getAttribute('title')){n.dataset.tip=n.getAttribute('title');n.removeAttribute('title');return[n,n.dataset.tip]}
+   for(const[sel,t]of TIPSEL){try{if(n.matches(sel))return[n,t]}catch(e){}}
+   if(/^(BUTTON|LABEL|SPAN|DIV|A)$/.test(n.tagName)){const tx=(n.textContent||'').trim().replace(/\s+/g,' ');if(tx&&tx.length<60){if(TIPTXT[tx])return[n,TIPTXT[tx]];const k=Object.keys(TIPTXT).find(k=>tx.startsWith(k)&&tx.length<k.length+14);if(k)return[n,TIPTXT[k]]}}}return null};
+ const hide=()=>{clearTimeout(tm);tm=0;tip.style.display='none';cur=null};
+ const show=(t)=>{tip.textContent=t;tip.style.display='block';const r=tip.getBoundingClientRect();let x=mx+14,y=my+18;if(x+r.width>innerWidth-8)x=Math.max(8,innerWidth-r.width-8);if(y+r.height>innerHeight-8)y=Math.max(8,my-r.height-14);tip.style.left=x+'px';tip.style.top=y+'px'};
+ document.addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;if(e.pointerType==='touch'||!TIPSON)return;if(e.buttons){hide();return}const f=find(e.target);const n=f&&f[0];if(n!==cur){hide();cur=n;if(f){const t=f[1];tm=setTimeout(()=>show(t),2000)}}},true);
+ for(const ev of['pointerdown','keydown','wheel','pointerleave'])document.addEventListener(ev,hide,true);document.addEventListener('pointerout',e=>{if(!e.relatedTarget)hide()},true)})();
+try{const k=MENUS['Hilfe'];k.splice(k.length-1,0,['Hinweise beim Überfahren ein/aus',()=>{TIPSON=!TIPSON;try{localStorage.setItem('dtmTips',TIPSON?'1':'0')}catch(e){}toast(TIPSON?'Hinweise nach 2 Sekunden: an':'Hinweise: aus')}])}catch(e){}
 
 </script>
 </body>

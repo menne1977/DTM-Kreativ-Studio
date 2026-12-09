@@ -74,14 +74,20 @@ function printDlg(keep){if(!hasDoc())return;
   ...(o.layout==='poster'?[numRow('Überlappung (mm)',o,'overlap',0,40,1,refresh)]:[]),
   H('div',{class:'fr'},H('label',{},'Position'),tgl([['c','Mitte'],['tc','Oben Mitte'],['tl','Oben links']],o,'align',refresh)),
   H('h4',{},'Mehrfachnutzen (Bogen / Rolle)'),
-  numRow('Anzahl der Nutzen',o,'n',1,200,1,rerender),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
+  numRow('Anzahl der Nutzen',o,'n',1,200,1,refresh),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
  const setMode=m=>{Object.assign(o,MODEDEF[m]);o.mode=m;rerender()};
  const TAB1=()=>[
   H('h4',{},'Verfahren'),H('div',{class:'fr'},tgl([['norm','Normal drucken'],['sub','Sublimation'],['dtf','DTF-Film']],o,'mode',setMode)),
   H('div',{class:'note'},MODEHELP[o.mode]),
   H('div',{class:'fr'},chk('Spiegeln',o,'mirror',refresh),chk('Tinten-Profil & Farbabgleich anwenden',o,'rip',refresh)),
   ...(o.mode==='sub'?[numRow('Farben kräftiger (%)',o,'sat',0,60,1,refresh),numRow('Heller (%)',o,'bri',0,30,1,refresh),H('div',{class:'fr'},chk('Weißer Hintergrund',o,'bgW',refresh),chk('Schnittmarken',o,'marks',refresh))]:[]),
-  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),H('div',{class:'note'},'Weiß-Dichte, Verkleinern/Vergrößern und Versatz stellst du unter „Tinten & Farbe“ ein.')]:[]),
+  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),
+   H('h4',{},'Aufbau & Reihenfolge (wie im RIP)'),
+   H('div',{class:'fr'},H('label',{},'Schichtfolge'),tgl([['cw','Farbe zuerst → Weiß darüber'],['wc','Weiß zuerst → Farbe darüber']],o,'stack',v=>{o.mirror=v==='cw';rerender()})),
+   H('div',{class:'note'},o.stack==='wc'?'Weiß wird zuerst gedruckt, Farbe kommt darüber. Bild bleibt ungespiegelt (Betrachtung von der Druckseite, z. B. Klebe-/Direktfolie).':'Standard-DTF: Auf dem Film liegt die Farbe unten (wird beim Übertragen oben sichtbar), das Weiß wird danach darübergedruckt. Bild wird gespiegelt.'),
+   H('div',{class:'fr'},H('label',{},'Druckdurchgänge'),tgl([['two','Zwei getrennte Durchgänge'],['one','Ein Durchgang']],o,'pass',rerender)),
+   H('div',{class:'note'},o.pass==='one'?'Farbe und Weiß in einem Lauf (Weiß-Maske wird zusätzlich als eigene Datei mitgespeichert). Dein Drucker/RIP legt das Weiß dann selbst darüber.':'Durchgang 1 druckt '+(o.stack==='wc'?'nur Weiß':'nur Farbe')+', Durchgang 2 druckt '+(o.stack==='wc'?'nur Farbe':'nur Weiß')+' – genau übereinander, ohne dass Weiß im selben Zug über die frische Farbe fährt. Zwischen den Durchgängen wirst du gefragt.'),
+   H('div',{class:'note'},'Weiß-Dichte, Verkleinern/Vergrößern und Versatz stellst du unter „Tinten & Farbe“ ein.')]:[]),
   H('div',{class:'fr'},H('label',{},'Ansicht'),tgl([['c','Farbe'],['w','Weiß-Maske']],o,'view',refresh),H('span',{class:'note'},o.mirror?'Vorschau gespiegelt – so geht es zum Drucker':''))];
  const rv=()=>{ripSave();refresh()};
  const TAB2=()=>{const P=ripCur(),names=Object.keys(RIPDB.list);let nm=P.name||RIPDB.cur;const out=[];
@@ -118,5 +124,5 @@ function printDlg(keep){if(!hasDoc())return;
  const bar=H('div',{class:'ps-tabs'});
  const renderTab=()=>{bar.innerHTML='';TABS.forEach(([n],i)=>bar.append(H('button',{class:tab===i?'on':'',onclick:()=>{tab=i;o.tab=i;renderTab()}},n)));setBox.innerHTML='';setBox.append(...TABS[tab][1]())};
  const body=H('div',{class:'ps'},H('div',{class:'ps-prev'},pgBox,info),H('div',{style:'min-width:0'},bar,setBox));
- modal('Drucken & Druckvorbereitung',[body],[['Abbrechen'],['Drucken',async()=>{closeModal();await prodPrint(o);return false}],['PNG speichern'+(o.mode==='dtf'&&o.white?' (+ Weiß)':''),async()=>{await prodSave(o)},'pri']]);
+ modal('Drucken & Druckvorbereitung',[body],[['Abbrechen'],['Zurücksetzen',()=>{_prodO=null;closeModal();setTimeout(()=>printDlg(),20);return false}],['Drucken',async()=>{closeModal();await prodPrint(o);return false}],['PNG speichern'+(o.mode==='dtf'&&o.white?' (+ Weiß)':''),async()=>{await prodSave(o)},'pri']]);
  $('#modal').classList.add('wide');renderTab();refresh()}

@@ -63,7 +63,7 @@ function init(){
  $('#hNew').onclick=newDlg;$('#hOpen').onclick=()=>openImages('new');$('#hProj').onclick=gallery;
  buildMenubar();buildTools();buildLayerBar();applyCfgUI();resizeView();buildColor();renderOpts();renderLayers();updUndoBtns();updDocInfo();setupAutosave();checkAutosave();
  new ResizeObserver(()=>{resizeView()}).observe($('#stage'));window.addEventListener('resize',()=>{detectLayout();setTimeout(resizeView,50)});
- window.addEventListener('beforeunload',e=>{if(S.changed&&hasDoc()){e.preventDefault();e.returnValue=''}});
+ 
  document.addEventListener('visibilitychange',async()=>{if(document.hidden&&hasDoc()&&S.changed&&CFG.autosave>0){try{const o=await serialize();o.id='autosave';await DB.put(o)}catch(e){}}});
 }
 init();
