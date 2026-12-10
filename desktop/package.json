@@ -72,6 +72,12 @@
     },
     "dmg": {
       "title": "DTM Kreativ-Studio"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/usb/**"
+    ]
+  },
+  "dependencies": {
+    "usb": "^2.14.0"
   }
 }

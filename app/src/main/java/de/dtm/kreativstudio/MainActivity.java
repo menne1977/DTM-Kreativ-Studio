@@ -373,7 +373,16 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Brücke zu JavaScript ----------
+    private EpsonLink epson;
+    private EpsonLink ep() { if (epson == null) epson = new EpsonLink(MainActivity.this); return epson; }
+
     class Bridge {
+        @JavascriptInterface public String epUdp(String host, int port, String b64, int timeout, boolean bc) { return ep().udp(host, port, b64, timeout, bc); }
+        @JavascriptInterface public String epUsbList() { return ep().usbList(); }
+        @JavascriptInterface public String epUsbOpen(String id, int idx) { return ep().usbOpen(id, idx); }
+        @JavascriptInterface public int epUsbWrite(String b64, int timeout) { return ep().usbWrite(b64, timeout); }
+        @JavascriptInterface public String epUsbRead(int max, int timeout) { return ep().usbRead(max, timeout); }
+        @JavascriptInterface public void epUsbClose() { ep().usbClose(); }
         @JavascriptInterface
         public String saveFile(String b64, String name, String mime) {
             try {

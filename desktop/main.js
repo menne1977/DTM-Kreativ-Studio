@@ -91,6 +91,64 @@ ipcMain.handle('dtm:print', async (e, o) => {
   }
 });
 
+
+// ---------- Epson-Wartung: UDP (SNMP) und USB-Rohzugriff ----------
+const dgram = require('dgram');
+ipcMain.handle('dtm:udp', (e, o) => new Promise(res => {
+  const out = []; let done = false;
+  const s = dgram.createSocket('udp4');
+  const fin = (err) => { if (done) return; done = true; try { s.close(); } catch (x) {} res(err ? { error: String(err) } : out); };
+  s.on('error', err => fin(err.message));
+  s.on('message', (msg, r) => { out.push({ ip: r.address, b64: Buffer.from(msg).toString('base64') }); if (!o.broadcast) fin(); });
+  s.bind(() => {
+    try { if (o.broadcast) s.setBroadcast(true); } catch (x) {}
+    s.send(Buffer.from(o.b64, 'base64'), o.port || 161, o.host, err => { if (err) fin(err.message); });
+  });
+  setTimeout(() => fin(), Math.max(200, o.timeout || 2000));
+}));
+let USB = null, usbDev = null, usbIf = null, usbIn = null, usbOut = null;
+function usbLib() { if (USB === null) { try { USB = require('usb'); } catch (e) { USB = false; } } return USB; }
+ipcMain.handle('dtm:usbList', async () => {
+  const L = usbLib(); if (!L) return { error: 'USB-Modul nicht verfügbar' };
+  const out = [];
+  for (const d of L.getDeviceList()) {
+    const dd = d.deviceDescriptor; if (dd.idVendor !== 0x04b8) continue;
+    let name = '';
+    try { d.open(); name = await new Promise(r => d.getStringDescriptor(dd.iProduct, (er, v) => r(er ? '' : v || ''))); d.close(); } catch (x) { try { d.close(); } catch (y) {} }
+    out.push({ id: d.busNumber + ':' + d.deviceAddress, vid: dd.idVendor, pid: dd.idProduct, name });
+  }
+  return out;
+});
+function usbCloseAll() { try { if (usbIf) usbIf.release(true, () => {}); } catch (x) {} try { if (usbDev) usbDev.close(); } catch (x) {} usbDev = usbIf = usbIn = usbOut = null; }
+ipcMain.handle('dtm:usbOpen', async (e, { id, idx }) => {
+  const L = usbLib(); if (!L) return 'ERR:USB-Modul nicht verfügbar';
+  usbCloseAll();
+  const d = L.getDeviceList().find(x => (x.busNumber + ':' + x.deviceAddress) === id);
+  if (!d) return 'ERR:Gerät nicht gefunden';
+  try { d.open(); } catch (er) { return 'ERR:' + (process.platform === 'win32' ? 'Windows gibt den Drucker nicht frei (WinUSB-Treiber nötig, siehe Anleitung). ' : '') + er.message; }
+  const cands = [];
+  for (const pass of [0, 1]) for (const f of d.interfaces || []) {
+    const pr = f.descriptor.bInterfaceClass === 7; if ((pass === 0) !== pr) continue;
+    const i = f.endpoints.find(p => p.direction === 'in' && p.transferType === 2), o = f.endpoints.find(p => p.direction === 'out' && p.transferType === 2);
+    if (i && o) cands.push([f, i, o]);
+  }
+  if (idx >= cands.length) { try { d.close(); } catch (x) {} return 'NONE'; }
+  const [f, i, o] = cands[idx];
+  try { if (process.platform !== 'win32' && f.isKernelDriverActive()) f.detachKernelDriver(); } catch (x) {}
+  try { f.claim(); } catch (er) { try { d.close(); } catch (x) {} return 'ERR:Schnittstelle belegt (' + er.message + ')'; }
+  usbDev = d; usbIf = f; usbIn = i; usbOut = o;
+  return 'OK:' + f.descriptor.bInterfaceNumber + ':' + cands.length;
+});
+ipcMain.handle('dtm:usbWrite', (e, { b64, timeout }) => new Promise(res => {
+  if (!usbOut) return res(-1); usbOut.timeout = timeout || 3000;
+  const b = Buffer.from(b64, 'base64'); usbOut.transfer(b, er => res(er ? -1 : b.length));
+}));
+ipcMain.handle('dtm:usbRead', (e, { max, timeout }) => new Promise(res => {
+  if (!usbIn) return res(''); usbIn.timeout = timeout || 1500;
+  usbIn.transfer(Math.max(64, Math.min(max || 4096, 16384)), (er, data) => res(er || !data || !data.length ? '' : Buffer.from(data).toString('base64')));
+}));
+ipcMain.handle('dtm:usbClose', () => { usbCloseAll(); return true; });
+
 app.on('web-contents-created', (e, wc) => { wc.on('will-prevent-unload', ev => ev.preventDefault()); });
 
 app.whenReady().then(() => {
