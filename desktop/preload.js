@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld('dtmDesktop', {
   usbOpen: (id, idx) => ipcRenderer.invoke('dtm:usbOpen', { id, idx }),
   usbWrite: (b64, timeout) => ipcRenderer.invoke('dtm:usbWrite', { b64, timeout }),
   usbRead: (max, timeout) => ipcRenderer.invoke('dtm:usbRead', { max, timeout }),
-  usbClose: () => ipcRenderer.invoke('dtm:usbClose')
+  usbClose: () => ipcRenderer.invoke('dtm:usbClose'),
+  uiZoom: (mode) => ipcRenderer.invoke('dtm:uiZoom', mode)
 });

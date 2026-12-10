@@ -20,13 +20,34 @@ function hook(win) {
     return { action: 'deny' };
   });
   win.webContents.on('did-create-window', child => hook(child));
+  win.webContents.on('did-finish-load', () => applyZoom(win));
+  win.on('moved', () => applyZoom(win));
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); shell.openExternal(url); } });
 }
+
+// ---------- Oberflächengröße wie auf dem Pad ----------
+const { screen } = require('electron');
+const uiFile = () => path.join(app.getPath('userData'), 'ui.json');
+let uiPref = null;
+function uiGet() { if (uiPref) return uiPref; try { uiPref = JSON.parse(fs.readFileSync(uiFile(), 'utf8')); } catch (e) { uiPref = { mode: 'auto' }; } return uiPref; }
+function autoFactor(win) {
+  let wa; try { wa = screen.getDisplayMatching(win.getBounds()).workAreaSize; } catch (e) { wa = screen.getPrimaryDisplay().workAreaSize; }
+  const f = Math.min(wa.width / 1366, wa.height / 760);
+  return Math.max(1, Math.min(2.5, Math.round(f * 20) / 20));
+}
+function zoomOf(win) { const m = uiGet().mode; return m === 'auto' ? autoFactor(win) : Math.max(0.6, Math.min(3, +m || 1)); }
+function applyZoom(win) { try { if (!win.isDestroyed()) win.webContents.setZoomFactor(zoomOf(win)); } catch (e) {} }
+ipcMain.handle('dtm:uiZoom', (e, mode) => {
+  if (mode !== undefined) { uiPref = { mode }; try { fs.writeFileSync(uiFile(), JSON.stringify(uiPref)); } catch (x) {} BrowserWindow.getAllWindows().forEach(applyZoom); }
+  const w = BrowserWindow.fromWebContents(e.sender);
+  return { mode: uiGet().mode, factor: w ? zoomOf(w) : 1 };
+});
 
 function createWindow() {
   const win = new BrowserWindow(winOpts());
   win.setMenuBarVisibility(false);
   hook(win);
+  win.maximize();
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
 }
 
