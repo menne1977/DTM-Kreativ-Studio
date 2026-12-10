@@ -75,7 +75,8 @@
     },
     "asarUnpack": [
       "node_modules/usb/**"
-    ]
+    ],
+    "npmRebuild": false
   },
   "dependencies": {
     "usb": "^2.14.0"
