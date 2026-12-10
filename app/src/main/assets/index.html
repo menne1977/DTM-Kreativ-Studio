@@ -1513,7 +1513,7 @@ async function produce(o,prev){
  if(o.sharp>0&&lay.tw*lay.th<=40e6){const g=cx(d),id=g.getImageData(0,0,d.width,d.height);FILTERS.sharp.f(id.data,d.width,d.height,{a:o.sharp,r:Math.max(1,Math.round(lay.tw/Math.max(600,src.width)))});g.putImageData(id,0,0)}
  postPx(d,o);
  let dPre=null;
- if(o.rip){corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P)}
+ if(o.rip){if(P.icc&&P.icc.name){try{const dP=await iccGet(P.icc.name);const key=P.icc.name+'|'+P.icc.intent;if(!produce._x||produce._k!==key){produce._x=iccBuild({src:null,dst:dP,intent:+P.icc.intent||0,proof:false});produce._k=key}iccApplyCanvas(d,produce._x)}catch(e){if(!prev)toast('ICC-Profil: '+e.message,4000)}}corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P)}
  let wm=null;if(o.white&&o.mode==='dtf')wm=whiteMask(d,P.white,lay.dpi,o.cut>0);
  let c=composeSheet(d,lay,o.bgW?'#fff':null,o.marks),white=wm?composeSheet(wm,lay,'#fff',false):null;
  let channels=null;
@@ -1668,6 +1668,10 @@ function printDlg(keep){if(!hasDoc())return;
   out.push(H('div',{class:'note'},'Stärke = wie kräftig die Patrone druckt (100 = normal). Kurve über 100 druckt Mitteltöne heller, unter 100 dunkler. Limit = höchste Tintenmenge dieser Farbe. Leere Patronen auf „— (leer)“ stellen.'));
   out.push(numRow('Gesamttinte max. (%)',P,'tac',100,400,5,rv),numRow('Schwarz-Anteil (GCR %)',P,'gcr',0,100,1,rv),
    H('div',{class:'fr'},chk('Je Patrone eine Kanal-Datei mitspeichern (für RIP/Einzeldruck)',P,'sep',ripSave)));
+  if(!P.icc)P.icc={name:'',intent:0};
+  out.push(H('h4',{},'ICC-Druckerprofil'),H('div',{class:'fr'},H('label',{},'Profil'),selEl(P.icc.name,[{o:[['','Keins (Treiber regelt die Farbe)'],...((typeof ICC!=='undefined'?ICC.list:[]).filter(r=>r.cs==='RGB').map(r=>[r.name,r.name]))]}],v=>{P.icc.name=v;ripSave();refresh()}),H('button',{onclick:()=>{closeModal();iccMgrDlg()}},'Profile laden …')),
+   H('div',{class:'fr'},H('label',{},'Umrechnung'),selEl(String(P.icc.intent||0),[{o:[['0','Wahrnehmung (Fotos)'],['1','Relativ farbmetrisch (Logos)'],['2','Sättigung (Grafiken)']]}],v=>{P.icc.intent=+v;ripSave();refresh()})),
+   H('div',{class:'note'},'Mit Profil: im Druckertreiber Farbmanagement ausschalten („Keine Farbkorrektur“ / „Aus“), sonst wird doppelt korrigiert. Wirkt nur, wenn „Tinten-Profil & Farbabgleich anwenden“ (Reiter Verfahren) an ist. CMYK-Profile siehst du unter Filter → ICC als Softproof.'));
   out.push(H('h4',{},'Farbabgleich'),H('div',{class:'note'},'Drucke den Testchart (Knopf unten), vergleiche mit dem Bildschirm und korrigiere hier, bis die Farben stimmen.'));
   const C=P.corr;out.push(numRow('Helligkeit',C,'bri',-50,50,1,rv),numRow('Kontrast',C,'con',-50,100,1,rv),numRow('Gamma (100 = neutral)',C,'gam',50,200,1,rv),numRow('Sättigung',C,'sat',-100,100,1,rv),numRow('Farbton drehen (°)',C,'hue',-180,180,1,rv),
    numRow('Rot-Anteil',C,'r',-50,50,1,rv),numRow('Grün-Anteil',C,'g',-50,50,1,rv),numRow('Blau-Anteil',C,'b',-50,50,1,rv),numRow('Schwarzpunkt',C,'bp',0,30,1,rv),numRow('Weißpunkt',C,'wp',0,30,1,rv));
@@ -1719,7 +1723,7 @@ async function aiRun(p,act,prompt,src){const key=aiKey(p),P=AIP[p];if(!key&&p!==
   for(const q of ps){const d=q.inlineData||q.inline_data;if(d&&d.data)img=d.data;else if(q.text)text+=q.text}
   if(!img&&act!=='ask'&&!text)text=(j.promptFeedback&&j.promptFeedback.blockReason)?'Anfrage vom Anbieter abgelehnt ('+j.promptFeedback.blockReason+')':'';
   return{img,text}}
- if(p==='anthropic'){const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:aiModel(p,'txt'),max_tokens:1500,messages:[{role:'user',content:[...(im?[{type:'image',source:{type:'base64',media_type:im.mime,data:im.b64}}]:[]),{type:'text',text:prompt}]}]})});
+ if(p==='anthropic'){const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:aiModel(p,'txt'),max_tokens:8000,messages:[{role:'user',content:[...(im?[{type:'image',source:{type:'base64',media_type:im.mime,data:im.b64}}]:[]),{type:'text',text:prompt}]}]})});
   return{img:null,text:(j.content||[]).map(c=>c.text||'').join('')}}
  /* OpenAI-kompatibel: openai, mistral, openrouter, custom */
  const base=aiBase(p);if(!base)throw new Error('Basis-Adresse fehlt (KI → Schlüssel & Modelle).');const H_={Authorization:'Bearer '+key};
@@ -2021,6 +2025,8 @@ var MANUAL=[
 ['Farbe, Palette, Verläufe',`<p>Extras → <b>Farbpalette & Verläufe</b>: eigene Farbfelder merken, Farben aus dem Bild ziehen, <b>Schattierungen, Tönungen, Sättigungsstufen</b>, Harmonien (komplementär, analog, Triade, Tetrade), Verlauf-Bibliothek (Sonnenuntergang, Metall, Neon …) und eigene Verläufe mit beliebig vielen Farbstopps. Im Verlauf-Werkzeug gibt es links in der Optionsleiste die Verlaufsauswahl.</p>`],
 ['Schriften',`<p>Extras → <b>Schriften…</b>: TTF-, OTF-, WOFF- und WOFF2-Dateien laden. Sie bleiben gespeichert und erscheinen im Text-Werkzeug mit ★. In Windows/Mac/Chrome lassen sich zusätzlich alle Systemschriften zuschalten.</p>`],
 ['Epson-Wartung (Resttinte)',`<p>Extras → <b>Epson-Wartung</b> (nur Windows-, Mac- und Android-App). Setzt den Resttinten-Zähler zurück – sinnvoll bei Schlauch-Umbau mit Auffangflasche oder neuem Kissen.</p><p><b>WLAN:</b> „Im WLAN suchen“ oder IP-Adresse eintragen → Verbinden. <b>USB:</b> „USB-Drucker suchen“ → Verbinden. Am besten über Android mit OTG-Kabel oder Mac. Unter Windows sperrt der Epson-Treiber den USB-Zugriff; dort WLAN nutzen.</p><p>Die App erkennt das Modell selbst. Bekannte Modelle (ET-27xx/28xx, viele XP, L-Serie u. a.) zeigen den Zählerstand in % und können dauerhaft auf 0 gesetzt werden – vorher wird automatisch eine Sicherung gespeichert, die sich zurückspielen lässt. Für alle anderen Epson gibt es „Vorübergehend freischalten“, das wirkt, wenn der Drucker „Wartung erforderlich“ meldet.</p><p>Danach den Drucker einmal aus- und einschalten. Schlauch und Auffangflasche regelmäßig kontrollieren.</p>`],
+['Farbprofile (ICC)',`<p>Extras → <b>Farbprofile (ICC/ICM) laden</b>: Profile von Drucker, Papier, Folie oder Tintenlieferant laden. Unterstützt werden RGB-, CMYK- und Graustufen-Profile (Matrix- und Tabellenprofile, ICC v2 und v4).</p><p><b>Filter → ICC-Farbprofil anwenden:</b> „In Profil umwandeln“ rechnet das Bild für deinen Drucker um (dann im Treiber Farbmanagement aus). „Druckvorschau (Softproof)“ zeigt, wie es gedruckt ungefähr aussieht – auch mit CMYK-Profilen.</p><p><b>Druck-Studio → Tinten & Farbe → ICC-Druckerprofil:</b> wird bei jedem Druck automatisch angewendet (RGB-Druckerprofile). Umrechnung: Wahrnehmung für Fotos, relativ farbmetrisch für Logos.</p>`],
+['Plug-ins',`<p>Menü <b>Plug-ins</b>: eigene Erweiterungen als JavaScript-Datei (.js / .dtmplugin.js) laden, ein-/ausschalten, Code ansehen, exportieren. Plug-ins fügen Filter (mit Vorschau, Reglern, Auswahl und Rückgängig) oder Menüpunkte hinzu. Lade nur Plug-ins, denen du vertraust – sie laufen mit vollen Rechten.</p><p><b>Plug-in mit KI erstellen:</b> beschreiben, was es tun soll, Anbieter wählen (Schlüssel wie beim KI-Assistenten) → die KI schreibt den Code → „Testen“ → „Speichern“. Die Schnittstelle zum Selberschreiben gibt es im Plug-in-Fenster als Text-Datei.</p>`],
 ['Tastenkürzel',`<p>B Pinsel · P Bleistift · E Radierer · J Intelligenter Radierer · V Verschieben · H Hand · M Rechteck · L Lasso · W Zauberstab · G Füllen · T Text · I Pipette · U Formen · S Stempel · R Wischfinger<br>Strg+Z Rückgängig · Strg+Y / Strg+Shift+Z Wiederholen · Strg+C/X/V · Strg+A alles · Strg+0 Einpassen · [ und ] Pinselgröße</p>`],
 ['Windows, Mac, Android',`<p>Die Desktop-Versionen (Windows-Installer/portable, Mac-DMG für Intel und Apple Silicon) sind nicht signiert: Windows zeigt „SmartScreen“ → „Weitere Informationen → Trotzdem ausführen“; auf dem Mac Rechtsklick → Öffnen (einmalig). Die Android-App installiert sich als APK (Installation aus unbekannten Quellen erlauben).</p>`]];
 function helpDlg(sel){const left=H('div',{style:'display:flex;flex-direction:column;gap:4px;min-width:170px'}),right=H('div',{style:'flex:1;min-width:0;line-height:1.55;font-size:14px;max-height:62vh;overflow:auto;padding-right:6px'});let cur=sel||0;
@@ -2028,7 +2034,7 @@ function helpDlg(sel){const left=H('div',{style:'display:flex;flex-direction:col
  const render=()=>{left.innerHTML='';MANUAL.forEach(([n],i)=>left.append(H('button',{style:'text-align:left;'+(i===cur?'background:var(--acc);color:#fff':''),onclick:()=>{cur=i;q.value='';render()}},n)));right.innerHTML='<h3 style="margin:0 0 8px">'+MANUAL[cur][0]+'</h3>'+MANUAL[cur][1]};render();
  modal('Anleitung',[H('div',{style:'display:flex;gap:14px;flex-wrap:wrap'},H('div',{style:'display:flex;flex-direction:column;gap:6px'},q,left),right)],[['Schließen']]);$('#modal').classList.add('wide')}
 try{const k=Object.keys(MENUS);MENUS['Extras']=[['Farbpalette, Schattierungen & Verläufe…',()=>palDlg(0)],['Schriften (TTF, OTF, WOFF)…',()=>fontsDlg()],'-',['Intelligenter Radierer (J)',()=>setTool('heal')],['Kurven…',()=>curvesDlg()],['Tonwerte (Histogramm)…',()=>levelsDlg()],'-',['KI-Assistent…',()=>aiDlg()]];
- MENUS['Hilfe']=[['Anleitung',()=>helpDlg()],['Anleitung: Drucken / DTF',()=>helpDlg(6)],['Anleitung: Effekte & Raster',()=>helpDlg(4)],['Anleitung: KI & Schlüssel',()=>helpDlg(5)],'-',['Tastenkürzel',()=>helpDlg(10)],['Über DTM Kreativ-Studio',()=>{modal('DTM Kreativ-Studio',[H('p',{},'Malen, Fotobearbeitung, Druck-Studio (Sublimation/DTF) und KI – für Android, Windows und Mac.')],[['OK']])}]];
+ MENUS['Hilfe']=[['Anleitung',()=>helpDlg()],['Anleitung: Drucken / DTF',()=>helpDlg(6)],['Anleitung: Effekte & Raster',()=>helpDlg(4)],['Anleitung: KI & Schlüssel',()=>helpDlg(5)],'-',['Tastenkürzel',()=>helpDlg(12)],['Über DTM Kreativ-Studio',()=>{modal('DTM Kreativ-Studio',[H('p',{},'Malen, Fotobearbeitung, Druck-Studio (Sublimation/DTF) und KI – für Android, Windows und Mac.')],[['OK']])}]];
  const a=MENUS['Ansicht'];delete MENUS['Ansicht'];MENUS['Ansicht']=a;const e=MENUS['Extras'],h=MENUS['Hilfe'];delete MENUS['Extras'];delete MENUS['Hilfe'];MENUS['Extras']=e;MENUS['Hilfe']=h}catch(e){}
 try{KEYS.f1='';document.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();helpDlg()}})}catch(e){}
 try{const pb=$('#recent');if(pb&&!$('#palBtn')){pb.after(H('button',{id:'palBtn',style:'margin:4px 0;width:100%',onclick:()=>palDlg(0)},'🎨 Palette · Schattierungen · Verläufe'))}}catch(e){}
@@ -2209,6 +2215,182 @@ function uiZoomRow(){if(!(window.dtmDesktop&&dtmDesktop.uiZoom))return null;cons
  return H('div',{class:'sgrp'},H('h4',{},'Oberflächengröße (Windows / Mac)'),H('div',{class:'srow'},H('div',{class:'d'},'Größe von Menüs, Knöpfen und Leisten',H('small',{},'„Wie Pad“ passt alles an deinen Bildschirm an, so dass es so groß und aufgeräumt wirkt wie auf dem Tablet.')),t))}
 (function(){const sp=settingsPage;settingsPage=function(){sp.apply(this,arguments);try{const r=uiZoomRow();if(r){const g=$('#settingsPage .sgrp');if(g)g.parentNode.insertBefore(r,g);}}catch(e){}}})();
 try{$('#bSettings').onclick=()=>settingsPage()}catch(e){}
+/* ===================== ICC-Farbprofile (Farbmanagement) ===================== */
+var ICC={list:[],db:null};
+const D50=[0.9642,1,0.8249];
+const SRGB_M=[[0.4360747,0.3850649,0.1430804],[0.2225045,0.7168786,0.0606169],[0.0139322,0.0971045,0.7141733]];
+const sRGBlin=v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+const sRGBenc=v=>v<=0.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-0.055;
+function m3inv(m){const[a,b,c]=m[0],[d,e,f]=m[1],[g,h,i]=m[2];const A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C;return[[A/det,-(b*i-c*h)/det,(b*f-c*e)/det],[B/det,(a*i-c*g)/det,-(a*f-c*d)/det],[C/det,-(a*h-b*g)/det,(a*e-b*d)/det]]}
+const m3v=(m,v)=>[m[0][0]*v[0]+m[0][1]*v[1]+m[0][2]*v[2],m[1][0]*v[0]+m[1][1]*v[1]+m[1][2]*v[2],m[2][0]*v[0]+m[2][1]*v[1]+m[2][2]*v[2]];
+const SRGB_MI=m3inv(SRGB_M);
+function xyz2lab(x){const f=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116;const fx=f(x[0]/D50[0]),fy=f(x[1]/D50[1]),fz=f(x[2]/D50[2]);return[116*fy-16,500*(fx-fy),200*(fy-fz)]}
+function lab2xyz(l){const fy=(l[0]+16)/116,fx=fy+l[1]/500,fz=fy-l[2]/200;const fi=t=>{const t3=t*t*t;return t3>216/24389?t3:(116*t-16)/(24389/27)};return[fi(fx)*D50[0],fi(fy)*D50[1],fi(fz)*D50[2]]}
+/* ---- Parser ---- */
+function iccParse(buf){const dv=new DataView(buf),u8=new Uint8Array(buf);const str=(o,n)=>String.fromCharCode(...u8.slice(o,o+n));
+ if(buf.byteLength<132||str(36,4)!=='acsp')throw new Error('Keine gültige ICC-Datei');
+ const P={cs:str(16,4).trim(),pcs:str(20,4).trim(),ver:u8[8],cls:str(12,4),tags:{}};const n=dv.getUint32(128);
+ for(let i=0;i<n;i++){const o=132+i*12;P.tags[str(o,4)]={off:dv.getUint32(o+4),size:dv.getUint32(o+8)}}
+ const s15=o=>dv.getInt32(o)/65536;
+ const curveAt=(o)=>{const t=str(o,4);if(t==='curv'){const c=dv.getUint32(o+8);if(c===0)return{fn:x=>x,len:12};if(c===1){const g=dv.getUint16(o+12)/256;return{fn:x=>Math.pow(Math.max(0,x),g),len:14}}const tb=new Float32Array(c);for(let k=0;k<c;k++)tb[k]=dv.getUint16(o+12+k*2)/65535;return{fn:x=>{const p=Math.max(0,Math.min(1,x))*(c-1),i=Math.min(c-2,Math.floor(p)),f=p-i;return tb[i]+(tb[i+1]-tb[i])*f},len:12+2*c}}
+  if(t==='para'){const ty=dv.getUint16(o+8);const np=[1,3,4,5,7][ty];const p=[];for(let k=0;k<np;k++)p.push(s15(o+12+k*4));const[g,a,b,c,d,e,f]=p;let fn;
+   if(ty===0)fn=x=>Math.pow(Math.max(0,x),g);else if(ty===1)fn=x=>x>=-b/a?Math.pow(Math.max(0,a*x+b),g):0;else if(ty===2)fn=x=>x>=-b/a?Math.pow(Math.max(0,a*x+b),g)+c:c;else if(ty===3)fn=x=>x>=d?Math.pow(Math.max(0,a*x+b),g):c*x;else fn=x=>x>=d?Math.pow(Math.max(0,a*x+b),g)+e:c*x+f;return{fn,len:12+4*np}}
+  throw new Error('Kurventyp '+t+' nicht unterstützt')};
+ P.curveAt=curveAt;
+ const xyzTag=k=>{const t=P.tags[k];if(!t)return null;return[s15(t.off+8),s15(t.off+12),s15(t.off+16)]};
+ if(P.tags.rXYZ&&P.tags.rTRC){const r=xyzTag('rXYZ'),g=xyzTag('gXYZ'),b=xyzTag('bXYZ');P.mat=[[r[0],g[0],b[0]],[r[1],g[1],b[1]],[r[2],g[2],b[2]]];P.trc=['rTRC','gTRC','bTRC'].map(k=>curveAt(P.tags[k].off).fn);
+  P.mati=m3inv(P.mat);P.trci=P.trc.map(fn=>{const N=4096,t=new Float32Array(N+1);for(let i=0;i<=N;i++)t[i]=fn(i/N);return y=>{if(y<=t[0])return 0;if(y>=t[N])return 1;let lo=0,hi=N;while(hi-lo>1){const m=(lo+hi)>>1;if(t[m]<y)lo=m;else hi=m}const f=(y-t[lo])/((t[hi]-t[lo])||1);return(lo+f)/N}})}
+ if(P.tags.kTRC&&P.cs==='GRAY'){P.gtrc=curveAt(P.tags.kTRC.off).fn}
+ P.lut=k=>{const t=P.tags[k];if(!t)return null;if(P['_'+k])return P['_'+k];const L=lutParse(dv,u8,t.off,P,curveAt);P['_'+k]=L;return L};
+ P.desc=(()=>{const t=P.tags.desc;if(!t)return'';const ty=str(t.off,4);try{if(ty==='desc'){const n=dv.getUint32(t.off+8);return str(t.off+12,Math.max(0,n-1))}if(ty==='mluc'){const n=dv.getUint32(t.off+8);if(!n)return'';const len=dv.getUint32(t.off+20),off=dv.getUint32(t.off+24);let s='';for(let k=0;k<len;k+=2)s+=String.fromCharCode(dv.getUint16(t.off+off+k));return s}}catch(e){}return''})();
+ return P}
+function clutInterp(grid,inC,outC,data,v,out){/* multilineare Interpolation, v in 0..1 */
+ const idx=[],fr=[];for(let i=0;i<inC;i++){const g=grid[i]-1,p=Math.max(0,Math.min(1,v[i]))*g;let k=Math.floor(p);if(k>=g)k=g-1;idx.push(k);fr.push(p-k)}
+ const strides=new Array(inC);let s=outC;for(let i=inC-1;i>=0;i--){strides[i]=s;s*=grid[i]}
+ for(let o=0;o<outC;o++)out[o]=0;const corners=1<<inC;
+ for(let c=0;c<corners;c++){let w=1,off=0;for(let i=0;i<inC;i++){const bit=(c>>(inC-1-i))&1;w*=bit?fr[i]:1-fr[i];off+=(idx[i]+bit)*strides[i]}if(w===0)continue;for(let o=0;o<outC;o++)out[o]+=w*data[off+o]}return out}
+function lutParse(dv,u8,o,P,curveAt){const ty=String.fromCharCode(...u8.slice(o,o+4));const inC=u8[o+8],outC=u8[o+9];const s15=a=>dv.getInt32(a)/65536;
+ if(ty==='mft1'||ty==='mft2'){const g=u8[o+10];const M=[[s15(o+12),s15(o+16),s15(o+20)],[s15(o+24),s15(o+28),s15(o+32)],[s15(o+36),s15(o+40),s15(o+44)]];
+  const b16=ty==='mft2';let p=o+48,ni=256,no=256;if(b16){ni=dv.getUint16(o+48);no=dv.getUint16(o+50);p=o+52}
+  const rd=()=>{let v;if(b16){v=dv.getUint16(p)/65535;p+=2}else{v=u8[p]/255;p+=1}return v};
+  const tabIn=[];for(let c=0;c<inC;c++){const t=new Float32Array(ni);for(let k=0;k<ni;k++)t[k]=rd();tabIn.push(t)}
+  const npts=Math.pow(g,inC)*outC,cl=new Float32Array(npts);for(let k=0;k<npts;k++)cl[k]=rd();
+  const tabOut=[];for(let c=0;c<outC;c++){const t=new Float32Array(no);for(let k=0;k<no;k++)t[k]=rd();tabOut.push(t)}
+  const lk=(t,x)=>{const n=t.length,q=Math.max(0,Math.min(1,x))*(n-1),i=Math.min(n-2,Math.floor(q)),f=q-i;return t[i]+(t[i+1]-t[i])*f};
+  const grid=new Array(inC).fill(g),tmp=new Float32Array(outC);
+  return{inC,outC,legacy:b16,eval(v){let x=v;if(inC===3&&P._xyzIn){x=m3v(M,x)}x=x.map((a,i)=>lk(tabIn[i],a));clutInterp(grid,inC,outC,cl,x,tmp);return Array.from(tmp,(a,i)=>lk(tabOut[i],a))}}}
+ if(ty==='mAB '||ty==='mBA '){const ob=dv.getUint32(o+12),om=dv.getUint32(o+16),oM=dv.getUint32(o+20),oc=dv.getUint32(o+24),oa=dv.getUint32(o+28);
+  const curves=(off,n)=>{if(!off)return null;const r=[];let p=o+off;for(let i=0;i<n;i++){const c=curveAt(p);r.push(c.fn);p+=c.len;p+=(4-(c.len%4))%4}return r};
+  const isAB=ty==='mAB ';const A=curves(oa,isAB?inC:outC),B=curves(ob,isAB?outC:inC),Mc=curves(oM,isAB?outC:inC);
+  let mat=null;if(om){const q=o+om;mat=[[s15(q),s15(q+4),s15(q+8)],[s15(q+12),s15(q+16),s15(q+20)],[s15(q+24),s15(q+28),s15(q+32)]];mat.off=[s15(q+36),s15(q+40),s15(q+44)]}
+  let cl=null;if(oc){const q=o+oc;const cin=isAB?inC:outC===0?0:inC,grid=[];/* CLUT: Eingänge = Kanäle vor der CLUT */const nIn=isAB?inC:inC;for(let i=0;i<nIn;i++)grid.push(u8[q+i]);const prec=u8[q+16];const nOut=isAB?outC:outC;const npts=grid.reduce((a,b)=>a*b,1)*nOut;const d=new Float32Array(npts);for(let k=0;k<npts;k++)d[k]=prec===1?u8[q+20+k]/255:dv.getUint16(q+20+2*k)/65535;cl={grid,d,nIn,nOut}}
+  const ap=(cs,v)=>cs?v.map((a,i)=>cs[i](a)):v;const mx=v=>mat?[0,1,2].map(r=>mat[r][0]*v[0]+mat[r][1]*v[1]+mat[r][2]*v[2]+mat.off[r]):v;
+  const tmp=new Float32Array(outC);const cv=v=>cl?Array.from(clutInterp(cl.grid,cl.nIn,cl.nOut,cl.d,v,tmp)):v;
+  return{inC,outC,legacy:false,eval(v){if(isAB){let x=ap(A,v);x=cv(x);x=ap(Mc,x);x=mx(x);return ap(B,x)}let x=ap(B,v);x=mx(x);x=ap(Mc,x);x=cv(x);return ap(A,x)}}}
+ throw new Error('Tabellentyp '+ty+' nicht unterstützt')}
+/* PCS-Kodierung */
+function pcsEnc(P,lut,xyz){/* XYZ(D50) -> normierte PCS-Werte für B2A */
+ if(P.pcs==='Lab'){const l=xyz2lab(xyz);if(lut.legacy)return[l[0]/100*65280/65535,(l[1]+128)/255*65280/65535,(l[2]+128)/255*65280/65535];return[l[0]/100,(l[1]+128)/255,(l[2]+128)/255]}
+ return xyz.map(v=>v*32768/65535)}
+function pcsDec(P,lut,v){if(P.pcs==='Lab'){let l;if(lut.legacy)l=[v[0]*65535/65280*100,v[1]*65535/65280*255-128,v[2]*65535/65280*255-128];else l=[v[0]*100,v[1]*255-128,v[2]*255-128];return lab2xyz(l)}return v.map(x=>x*65535/32768)}
+const INTENT={0:['A2B0','B2A0'],1:['A2B1','B2A1'],2:['A2B2','B2A2']};
+function devToXYZ(P,v,intent){if(P.cs==='GRAY'&&P.gtrc){const y=P.gtrc(v[0]);return[y*D50[0],y,y*D50[2]]}const t=INTENT[intent]||INTENT[0];const L=P.lut(t[0])||P.lut('A2B0');if(L){P._xyzIn=false;return pcsDec(P,L,L.eval(v))}if(P.mat)return m3v(P.mat,v.map((a,i)=>P.trc[i](a)));throw new Error('Profil kann nicht gelesen werden (keine A2B/Matrix)')}
+function xyzToDev(P,xyz,intent){const t=INTENT[intent]||INTENT[0];const L=P.lut(t[1])||P.lut('B2A0');if(L){P._xyzIn=P.pcs==='XYZ';return L.eval(pcsEnc(P,L,xyz))}if(P.mat){const lin=m3v(P.mati,xyz);return lin.map((a,i)=>P.trci[i](Math.max(0,Math.min(1,a))))}if(P.cs==='GRAY'&&P.gtrc){return[Math.pow(Math.max(0,xyz[1]),1/2.2)]}throw new Error('Profil kann nicht als Ziel benutzt werden (keine B2A/Matrix)')}
+function srgbToXYZ(rgb){return m3v(SRGB_M,rgb.map(sRGBlin))}
+function xyzToSrgb(x){return m3v(SRGB_MI,x).map(v=>sRGBenc(Math.max(0,Math.min(1,v))))}
+/* Transformation als 3D-Tabelle (33³) – schnell auf große Bilder anwendbar */
+function iccBuild(o){/* o:{src:Profil|null(sRGB), dst:Profil|null(sRGB), intent, proof:bool, bpc} */
+ const N=33,T=new Float32Array(N*N*N*3);let i=0;
+ for(let r=0;r<N;r++)for(let g=0;g<N;g++)for(let b=0;b<N;b++){const v=[r/(N-1),g/(N-1),b/(N-1)];
+  let xyz=o.src?devToXYZ(o.src,v,o.intent):srgbToXYZ(v);let out;
+  if(o.dst){const dev=xyzToDev(o.dst,xyz,o.intent);if(o.proof){const x2=devToXYZ(o.dst,dev.map(a=>Math.max(0,Math.min(1,a))),1);out=xyzToSrgb(x2)}else{if(dev.length!==3)throw new Error('Ziel ist kein RGB-Profil – für CMYK-Profile „Druckvorschau (Softproof)“ wählen');out=dev}}
+  else out=xyzToSrgb(xyz);
+  T[i++]=out[0];T[i++]=out[1];T[i++]=out[2]}return{N,T}}
+function iccApplyData(d,X){const{N,T}=X,M=N-1,S1=N*N*3,S2=N*3;
+ for(let i=0;i<d.length;i+=4){if(d[i+3]===0)continue;const r=d[i]/255*M,g=d[i+1]/255*M,b=d[i+2]/255*M;let r0=r|0,g0=g|0,b0=b|0;if(r0>=M)r0=M-1;if(g0>=M)g0=M-1;if(b0>=M)b0=M-1;const fr=r-r0,fg=g-g0,fb=b-b0;const o=r0*S1+g0*S2+b0*3;
+  for(let c=0;c<3;c++){const c000=T[o+c],c001=T[o+3+c],c010=T[o+S2+c],c011=T[o+S2+3+c],c100=T[o+S1+c],c101=T[o+S1+3+c],c110=T[o+S1+S2+c],c111=T[o+S1+S2+3+c];
+   const v=((c000*(1-fb)+c001*fb)*(1-fg)+(c010*(1-fb)+c011*fb)*fg)*(1-fr)+((c100*(1-fb)+c101*fb)*(1-fg)+(c110*(1-fb)+c111*fb)*fg)*fr;d[i+c]=v*255}}}
+function iccApplyCanvas(cv,X){const g=cx(cv);for(let y=0;y<cv.height;y+=256){const hh=Math.min(256,cv.height-y),id=g.getImageData(0,y,cv.width,hh);iccApplyData(id.data,X);g.putImageData(id,0,y)}}
+/* ---- Speicher ---- */
+function iOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('dtmIcc',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'name'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function iTx(m,fn){const d=ICC.db||(ICC.db=await iOpen());return new Promise((res,rej)=>{const t=d.transaction('p',m),q=fn(t.objectStore('p'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)})}
+const _iccCache={};
+async function iccLoadAll(){try{ICC.list=(await iTx('readonly',s=>s.getAll()))||[]}catch(e){ICC.list=[]}}
+async function iccGet(name){if(!name)return null;if(_iccCache[name])return _iccCache[name];const r=ICC.list.find(x=>x.name===name)||await iTx('readonly',s=>s.get(name));if(!r)return null;const P=iccParse(r.buf);_iccCache[name]=P;return P}
+async function iccAddFiles(files){let n=0;for(const f of files){try{const buf=await f.arrayBuffer();const P=iccParse(buf);const name=(P.desc||f.name.replace(/\.(icc|icm)$/i,'')).slice(0,80);const rec={name,file:f.name,cs:P.cs,pcs:P.pcs,cls:P.cls,buf};await iTx('readwrite',s=>s.put(rec));delete _iccCache[name];try{produce._k=null}catch(x){}n++}catch(e){toast(f.name+': '+e.message,4000)}}await iccLoadAll();if(n)toast(n+' Farbprofil(e) geladen');return n}
+iccLoadAll();
+const CLSN={mntr:'Bildschirm',prtr:'Drucker',scnr:'Scanner/Kamera',spac:'Farbraum',link:'Geräteverknüpfung',abst:'Abstrakt',nmcl:'Sonderfarben'};
+function iccOptions(filter){return[['','sRGB (Standard)'],...ICC.list.filter(r=>!filter||filter(r)).map(r=>[r.name,r.name+' · '+r.cs+(CLSN[r.cls]?' · '+CLSN[r.cls]:'')])]}
+function iccMgrDlg(){const list=H('div',{style:'display:flex;flex-direction:column;gap:6px;max-height:42vh;overflow:auto'});
+ const render=()=>{list.innerHTML='';if(!ICC.list.length)list.append(H('div',{style:'color:var(--dim)'},'Noch keine Profile. ICC/ICM-Dateien bekommst du vom Druckerhersteller, Papier-/Folienhersteller oder DTF-Tintenlieferanten.'));
+  ICC.list.forEach(r=>list.append(H('div',{class:'fr',style:'justify-content:space-between;border:1px solid var(--line);border-radius:9px;padding:6px 10px'},H('div',{},H('b',{},r.name),H('div',{style:'color:var(--dim);font-size:12px'},r.file+' · '+r.cs+' → '+r.pcs+(CLSN[r.cls]?' · '+CLSN[r.cls]:''))),H('button',{onclick:async()=>{await iTx('readwrite',s=>s.delete(r.name));delete _iccCache[r.name];await iccLoadAll();render()}},'Entfernen'))))};render();
+ modal('Farbprofile (ICC / ICM)',[H('div',{style:'display:flex;flex-direction:column;gap:10px'},H('div',{style:'color:var(--dim);font-size:13px;line-height:1.45'},'Lade die ICC-Profile deines Druckers, Papiers oder deiner DTF-Folie. Benutzt werden sie unter Filter → „ICC-Farbprofil anwenden“ und im Druck-Studio (Reiter „Tinten & Farbe“).'),
+  H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{const i=H('input',{type:'file',multiple:true,accept:'.icc,.icm',onchange:async e=>{await iccAddFiles([...e.target.files]);render()}});i.click()}},'ICC-/ICM-Dateien laden …')),list)],[['Fertig']])}
+function iccFilterDlg(){if(!hasDoc())return;const o={src:'',dst:'',intent:0,mode:'conv'};let X=null,t=null;const{c:src}=previewSrc();const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(36vh,320px)'},pv);const msg=H('div',{style:'font-size:12.5px;color:var(--dim)'});
+ const sel=(k,opts)=>{const e=H('select',{onchange:ev=>{o[k]=ev.target.value;sched()}},...opts.map(([v,l])=>H('option',{value:v,selected:String(o[k])===String(v)},l)));return e};
+ const draw=async()=>{try{const sP=await iccGet(o.src),dP=await iccGet(o.dst);if(!sP&&!dP&&o.mode!=='proof'){msg.textContent='Quelle und Ziel sind sRGB – keine Änderung.';X=null}else{X=iccBuild({src:sP,dst:dP,intent:+o.intent,proof:o.mode==='proof'});msg.textContent=o.mode==='proof'?'Vorschau: so ungefähr sieht das Bild gedruckt aus. Beim Anwenden wird diese Simulation ins Bild gerechnet.':'Bild wird in den Zielfarbraum umgerechnet. Danach im Druckertreiber das Farbmanagement ausschalten („Keine Farbkorrektur“).'}
+   const g=cx(pv);g.clearRect(0,0,pv.width,pv.height);g.drawImage(src,0,0);if(X)iccApplyCanvas(pv,X)}catch(e){msg.textContent=e.message;msg.style.color='var(--danger)';X=null}};
+ const sched=()=>{msg.style.color='var(--dim)';clearTimeout(t);t=setTimeout(draw,60)};
+ modal('ICC-Farbprofil anwenden',[box,H('div',{class:'fr'},H('label',{},'Art'),tgl([['conv','In Profil umwandeln'],['proof','Druckvorschau (Softproof)']],o,'mode',sched)),
+  H('div',{class:'fr'},H('label',{},'Quelle (Bild ist in)'),sel('src',iccOptions(r=>r.cs==='RGB'))),H('div',{class:'fr'},H('label',{},'Ziel (Drucker/Papier)'),sel('dst',iccOptions())),
+  H('div',{class:'fr'},H('label',{},'Umrechnung'),sel('intent',[[0,'Wahrnehmung (Fotos)'],[1,'Relativ farbmetrisch (Logos, Sonderfarben)'],[2,'Sättigung (Grafiken)']])),msg,H('div',{class:'fr'},H('button',{onclick:iccMgrDlg},'Profile verwalten …'))],
+  [['Abbrechen'],['Anwenden',()=>{if(!X){toast('Erst Profile wählen');return false}busy('Farbprofil wird angewendet…',async()=>{const l=AL();pushU([pxE(l.c,{x0:0,y0:0,x1:S.w,y1:S.h})]);if(S.sel){const tmp=cloneC(l.c);iccApplyCanvas(tmp,X);const m=cloneC(tmp);const mg=cx(m);mg.globalCompositeOperation='destination-in';mg.drawImage(S.sel.m,0,0);l.x.save();l.x.globalCompositeOperation='destination-out';l.x.drawImage(S.sel.m,0,0);l.x.globalCompositeOperation='source-over';l.x.drawImage(m,0,0);l.x.restore()}else iccApplyCanvas(l.c,X);afterChange(true)})},'pri']]);draw()}
+try{const fm=filterMenu;filterMenu=function(){const a=fm();const i=a.findIndex(x=>Array.isArray(x)&&x[0]==='Kurven…');a.splice(i>=0?i:1,0,['ICC-Farbprofil anwenden / Softproof…',()=>iccFilterDlg()]);return a}}catch(e){}
+try{MENUS['Extras'].splice(2,0,['Farbprofile (ICC/ICM) laden…',()=>iccMgrDlg()]);buildMenubar()}catch(e){}
+/* ===================== Plug-ins (eigene Erweiterungen) ===================== */
+var PLUG={list:[],loaded:{},menu:[],filters:[]};
+function plGet(){try{return JSON.parse(localStorage.getItem('dtmPlugins')||'[]')}catch(e){return[]}}
+function plSet(a){try{localStorage.setItem('dtmPlugins',JSON.stringify(a))}catch(e){toast('Plug-in zu groß zum Speichern')}}
+const PLUGIN_API_DOC=`DTM Kreativ-Studio – Plug-in-Schnittstelle (JavaScript)
+Ein Plug-in ist reines JavaScript. Es bekommt das Objekt DTM und ruft dessen Funktionen auf. Kein import/export, kein fetch, kein eval.
+Kopfzeilen (optional): // @name Mein Plug-in   // @version 1.0   // @author Name   // @description Was es tut
+
+DTM.filter({ id:'kurzer-id', name:'Anzeigename', group:'Gruppe (optional)',
+  params:[ ['key','Beschriftung', min, max, standard, schritt?], ... ],
+  run(data, w, h, p){ /* data = Uint8ClampedArray RGBA, Länge w*h*4. p.key = Reglerwerte. Pixel direkt ändern. */ } })
+   -> erscheint im Filter-Menü unter „Plug-ins“, mit Vorschau, Reglern, Auswahl-Maske und Rückgängig automatisch.
+
+DTM.menu('Menüpunkt', function(){ ... })  -> Eintrag im Menü „Plug-ins“.
+DTM.hasDoc() -> true/false        DTM.doc() -> {w,h,dpi,name,layers:Anzahl}
+DTM.newDoc(w,h,dpi,'#ffffff'|null,name)
+DTM.editLayer(function(ctx, canvas, w, h){ ... })   -> zeichnet auf die aktive Ebene (Canvas 2D), mit Rückgängig.
+DTM.addLayer(name, function(ctx, canvas, w, h){ ... }) -> neue Ebene darüber und zeichnen.
+DTM.pixels(function(data, w, h){ ... })   -> Pixel der aktiven Ebene bearbeiten, mit Rückgängig.
+DTM.selection() -> Canvas der Auswahl-Maske oder null.
+DTM.fg() / DTM.bg() -> [r,g,b] Vorder-/Hintergrundfarbe; DTM.setFg([r,g,b]).
+DTM.toast('Text')   DTM.ask(titel, felder, ok)   felder: [['key','Beschriftung',min,max,standard,schritt]] -> ok({key:wert})
+DTM.canvas(w,h) -> neues Canvas   DTM.clamp(v,a,b)   DTM.hsl2rgb(h,s,l) (0..1) / DTM.rgb2hsl(r,g,b)
+`;
+function plApi(pl){const api={version:'1.0',
+ filter(d){if(!d||!d.id||typeof d.run!=='function')throw new Error('DTM.filter braucht id und run()');const k='pl_'+String(d.id).replace(/[^\w-]/g,'');FILTERS[k]={n:String(d.name||d.id),p:(d.params||[]).map(q=>[String(q[0]),String(q[1]),+q[2],+q[3],+q[4],q[5]!=null?+q[5]:undefined]),f(data,w,h,p){d.run(data,w,h,p)},plugin:pl.id,grp:d.group||pl.name};if(!PLUG.filters.includes(k))PLUG.filters.push(k);return k},
+ menu(label,fn){PLUG.menu.push([String(label),()=>{try{fn()}catch(e){toast(pl.name+': '+e.message,4000)}},pl.id])},
+ hasDoc:()=>hasDoc(),doc:()=>({w:S.w,h:S.h,dpi:S.dpi,name:S.name,layers:S.layers.length}),
+ newDoc:(w,h,dpi,bg,name)=>newDoc(Math.max(1,Math.min(12000,w|0)),Math.max(1,Math.min(12000,h|0)),dpi||300,bg===undefined?'#fff':bg,name||'Plug-in'),
+ editLayer(fn){if(!hasDoc())throw new Error('Kein Bild offen');const l=AL();pushU([pxE(l.c,{x0:0,y0:0,x1:S.w,y1:S.h})]);l.x.save();fn(l.x,l.c,S.w,S.h);l.x.restore();afterChange(true)},
+ addLayer(name,fn){if(!hasDoc())throw new Error('Kein Bild offen');pushU(docE());const l=newLayer(name||'Plug-in');if(fn){l.x.save();fn(l.x,l.c,S.w,S.h);l.x.restore()}S.layers.splice(S.ai+1,0,l);S.ai++;afterChange(true)},
+ pixels(fn){api.editLayer((g,c,w,h)=>{const id=g.getImageData(0,0,w,h);fn(id.data,w,h);g.putImageData(id,0,0)})},
+ selection:()=>S.sel?S.sel.m:null,fg:()=>[S.fg[0],S.fg[1],S.fg[2]],bg:()=>[S.bg[0],S.bg[1],S.bg[2]],setFg:c=>{setColor(c);addRecent(curC())},
+ toast:t=>toast(String(t)),canvas:(w,h)=>mk(w,h),clamp,hsl2rgb:(h,s,l)=>hsl2rgb(h,s,l),rgb2hsl:(r,g,b)=>rgb2hsl(r,g,b),
+ ask(title,fields,ok){const o={};for(const f of fields)o[f[0]]=f[4];modal(String(title),fields.map(f=>numRow(f[1],o,f[0],f[2],f[3],f[5]||1)),[['Abbrechen'],['OK',()=>{try{ok(o)}catch(e){toast(e.message,4000)}},'pri']])}};
+ return Object.freeze(api)}
+function plMeta(code){const g=k=>{const m=code.match(new RegExp('@'+k+'\\s+([^\\n*]+)'));return m?m[1].trim():''};return{name:g('name'),version:g('version'),author:g('author'),desc:g('description')}}
+function plUnload(id){PLUG.menu=PLUG.menu.filter(m=>m[2]!==id);PLUG.filters=PLUG.filters.filter(k=>{if(FILTERS[k]&&FILTERS[k].plugin===id){delete FILTERS[k];return false}return true});delete PLUG.loaded[id]}
+function plLoad(pl){plUnload(pl.id);try{const fn=new Function('DTM','"use strict";\n'+pl.code+'\n//# sourceURL=plugin-'+pl.id+'.js');fn(plApi(pl));PLUG.loaded[pl.id]=true;return true}catch(e){PLUG.loaded[pl.id]='Fehler: '+e.message;return false}}
+function plLoadAll(){PLUG.list=plGet();for(const p of PLUG.list)if(p.on!==false)plLoad(p);plMenu()}
+function plMenu(){try{MENUS['Plug-ins']=[['Plug-ins verwalten / laden…',()=>plMgrDlg()],['Plug-in mit KI erstellen…',()=>plAiDlg()],'-',...PLUG.menu.map(m=>[m[0],m[1]]),...(PLUG.filters.length?['-',{h:'Plug-in-Filter'},...PLUG.filters.map(k=>[FILTERS[k].n+'…',()=>filterDlg(k)])]:[])];
+ const keys=Object.keys(MENUS);if(keys.indexOf('Plug-ins')!==keys.indexOf('Hilfe')-1){const h=MENUS['Hilfe'],p=MENUS['Plug-ins'];delete MENUS['Hilfe'];delete MENUS['Plug-ins'];MENUS['Plug-ins']=p;MENUS['Hilfe']=h}buildMenubar()}catch(e){}}
+function plSave(code,on,id){const a=plGet();const m=plMeta(code);const pid=id||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));const rec={id:pid,name:m.name||'Plug-in '+(a.length+1),version:m.version,author:m.author,desc:m.desc,code,on:on!==false,date:Date.now()};const i=a.findIndex(x=>x.id===pid||(!id&&x.name===rec.name));if(i>=0){rec.id=a[i].id;a[i]=rec}else a.push(rec);plSet(a);PLUG.list=a;const ok=rec.on?plLoad(rec):true;plMenu();return{rec,ok}}
+async function plAddFiles(files){let n=0;for(const f of files){const code=await f.text();if(code.length>400000){toast(f.name+': zu groß');continue}const{rec,ok}=plSave(code,true);n++;toast(ok?'Plug-in „'+rec.name+'“ geladen':'„'+rec.name+'“: '+PLUG.loaded[rec.id],4500)}return n}
+function plMgrDlg(){const list=H('div',{style:'display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow:auto'});
+ const render=()=>{list.innerHTML='';const a=plGet();if(!a.length)list.append(H('div',{style:'color:var(--dim)'},'Noch keine Plug-ins.'));
+  a.forEach((p,i)=>{const st=PLUG.loaded[p.id];list.append(H('div',{style:'border:1px solid var(--line);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:5px'},
+   H('div',{class:'fr',style:'justify-content:space-between'},H('div',{},H('b',{},p.name),' ',H('span',{style:'color:var(--dim);font-size:12px'},[p.version&&'v'+p.version,p.author].filter(Boolean).join(' · '))),
+    H('div',{class:'fr'},chk('aktiv',p,'on',()=>{a[i].on=p.on;plSet(a);if(p.on)plLoad(p);else plUnload(p.id);plMenu();render()}),H('button',{onclick:()=>{closeModal();plEditDlg(p)}},'Code'),H('button',{onclick:()=>download(new Blob([p.code],{type:'text/javascript'}),safeName(p.name)+'.dtmplugin.js')},'Export'),H('button',{onclick:()=>{plUnload(p.id);a.splice(i,1);plSet(a);plMenu();render()}},'✕'))),
+   p.desc?H('div',{style:'font-size:12.5px;color:var(--dim)'},p.desc):'',typeof st==='string'?H('div',{style:'font-size:12px;color:var(--danger)'},st):''))})};render();
+ modal('Plug-ins',[H('div',{style:'display:flex;flex-direction:column;gap:10px'},H('div',{style:'font-size:12.5px;color:var(--dim);line-height:1.45'},'Plug-ins sind JavaScript-Dateien (.js / .dtmplugin.js), die neue Filter und Menüpunkte hinzufügen. Sie laufen mit vollen Rechten in der App – lade nur Plug-ins aus Quellen, denen du vertraust.'),
+  H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{const i=H('input',{type:'file',multiple:true,accept:'.js,.dtmplugin,.txt',onchange:async e=>{await plAddFiles([...e.target.files]);render()}});i.click()}},'Plug-in-Datei laden …'),H('button',{onclick:()=>{closeModal();plAiDlg()}},'Mit KI erstellen …'),H('button',{onclick:()=>{closeModal();plEditDlg(null)}},'Leeres Plug-in'),H('button',{onclick:()=>download(new Blob([PLUGIN_API_DOC],{type:'text/plain'}),'DTM-Plugin-Schnittstelle.txt')},'Schnittstelle (Doku)')),list)],[['Fertig']]);$('#modal').classList.add('wide')}
+const PL_SAMPLE=`// @name Beispiel: Sepia-Duoton
+// @version 1.0
+// @description Färbt das Bild in zwei wählbaren Tönen ein.
+DTM.filter({ id:'sepia-duo', name:'Sepia-Duoton', params:[['a','Stärke',0,100,80],['w','Wärme',0,100,60]],
+  run(d,w,h,p){ const a=p.a/100, k=p.w/100;
+    for(let i=0;i<d.length;i+=4){ const l=0.3*d[i]+0.59*d[i+1]+0.11*d[i+2];
+      const r=l+40*k, g=l+15*k, b=l-25*k;
+      d[i]+= (r-d[i])*a; d[i+1]+=(g-d[i+1])*a; d[i+2]+=(b-d[i+2])*a; } } });`;
+function plEditDlg(p){const ta=H('textarea',{spellcheck:false,style:'width:100%;height:46vh;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;white-space:pre;tab-size:2'});ta.value=p?p.code:PL_SAMPLE;const msg=H('div',{style:'font-size:12.5px'});
+ const test=()=>{const tmp={id:'__test',name:'Test',code:ta.value};plUnload('__test');const before=PLUG.filters.slice();const ok=plLoad(tmp);if(!ok){msg.style.color='var(--danger)';msg.textContent=PLUG.loaded.__test;return null}const nf=PLUG.filters.filter(k=>!before.includes(k));msg.style.color='#3c3';msg.textContent='Läuft ✓ '+(nf.length?nf.length+' Filter':'')+(PLUG.menu.filter(m=>m[2]==='__test').length?' · Menüpunkte':'');return nf};
+ modal(p?'Plug-in: '+p.name:'Neues Plug-in',[ta,msg],[['Abbrechen',()=>{plUnload('__test');plMenu()}],['Testen',()=>{const nf=test();plMenu();if(nf&&nf.length&&hasDoc()){setTimeout(()=>{filterDlg(nf[0])},30)}else return false;return false}],['Speichern',()=>{plUnload('__test');const r=plSave(ta.value,true,p&&p.id);toast(r.ok?'Plug-in „'+r.rec.name+'“ gespeichert':'Gespeichert, aber Fehler: '+PLUG.loaded[r.rec.id],4500)},'pri']]);$('#modal').classList.add('wide')}
+var _plAi={desc:'',p:null};
+function plAiDlg(){const o=_plAi;const rd=typeof aiReady==='function'?aiReady():[];if(!o.p||!AIP[o.p])o.p=rd[0]||'gemini';
+ const ta=H('textarea',{rows:4,style:'width:100%',placeholder:'Beschreibe das Plug-in, z. B. „Filter, der das Bild in 4 Farben wie ein Siebdruck zerlegt, mit Regler für Kontrast“ oder „Menüpunkt, der einen Rahmen mit abgerundeten Ecken und Schatten zeichnet“',oninput:e=>{o.desc=e.target.value}});ta.value=o.desc;
+ const out=H('div');
+ const go=async()=>{if(!o.desc.trim()){toast('Bitte beschreiben, was das Plug-in tun soll');return}out.innerHTML='';
+  const prompt='Du schreibst ein Plug-in für die Bildbearbeitung „DTM Kreativ-Studio“. Halte dich exakt an diese Schnittstelle:\n\n'+PLUGIN_API_DOC+'\nBeispiel:\n'+PL_SAMPLE+'\n\nAufgabe des Plug-ins: '+o.desc.trim()+'\n\nRegeln: Antworte NUR mit dem JavaScript-Code in einem einzigen ```js-Block, ohne Erklärung davor oder danach. Beginne mit den Kopfzeilen // @name, // @version 1.0, // @description (deutsch). Beschriftungen auf Deutsch. Keine Netzwerkzugriffe, kein eval, keine Endlosschleifen. Schnell genug für Bilder mit 20 Megapixeln.';
+  await busy('KI schreibt das Plug-in … ('+AIP[o.p].n+')',async()=>{try{const r=await aiRun(o.p,'ask',prompt,null);const t=r.text||'';const m=t.match(/```(?:js|javascript)?\s*\n([\s\S]*?)```/);const code=(m?m[1]:t).trim();if(!code)throw new Error('Keine Antwort erhalten');closeModal();plEditDlg({id:null,name:plMeta(code).name||'KI-Plug-in',code});toast('Code geprüft? „Testen“ drücken, dann „Speichern“',4000)}catch(e){out.append(H('div',{style:'color:var(--danger);font-size:13px'},String(e.message||e)))}})};
+ modal('Plug-in mit KI erstellen',[H('div',{style:'display:flex;flex-direction:column;gap:10px'},H('div',{class:'fr'},H('label',{},'KI-Anbieter'),H('select',{onchange:e=>{o.p=e.target.value}},...Object.keys(AIP).filter(p=>AIP[p].vis||p==='custom').map(p=>H('option',{value:p,selected:p===o.p},AIP[p].n+(aiKey(p)||(p==='custom'&&aiBase(p))?' ✓':'')))),H('button',{onclick:()=>{closeModal();aiKeysDlg()}},'Schlüssel …')),ta,
+  H('div',{style:'font-size:12px;color:var(--dim)'},'Die KI bekommt die Plug-in-Schnittstelle und deine Beschreibung. Danach siehst du den Code, kannst ihn testen, ändern und speichern.'),H('div',{class:'fr'},H('button',{class:'pri',onclick:go},'Plug-in erzeugen')),out)],[['Schließen']])}
+plLoadAll();
+try{const fm2=filterMenu;filterMenu=function(){const a=fm2();if(PLUG.filters.length){a.push({h:'Plug-ins'});for(const k of PLUG.filters)if(FILTERS[k])a.push([FILTERS[k].n+'…',()=>filterDlg(k)])}return a}}catch(e){}
 
 </script>
 </body>

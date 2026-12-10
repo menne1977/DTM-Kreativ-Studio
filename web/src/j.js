@@ -28,7 +28,7 @@ async function aiRun(p,act,prompt,src){const key=aiKey(p),P=AIP[p];if(!key&&p!==
   for(const q of ps){const d=q.inlineData||q.inline_data;if(d&&d.data)img=d.data;else if(q.text)text+=q.text}
   if(!img&&act!=='ask'&&!text)text=(j.promptFeedback&&j.promptFeedback.blockReason)?'Anfrage vom Anbieter abgelehnt ('+j.promptFeedback.blockReason+')':'';
   return{img,text}}
- if(p==='anthropic'){const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:aiModel(p,'txt'),max_tokens:1500,messages:[{role:'user',content:[...(im?[{type:'image',source:{type:'base64',media_type:im.mime,data:im.b64}}]:[]),{type:'text',text:prompt}]}]})});
+ if(p==='anthropic'){const j=await jfetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:aiModel(p,'txt'),max_tokens:8000,messages:[{role:'user',content:[...(im?[{type:'image',source:{type:'base64',media_type:im.mime,data:im.b64}}]:[]),{type:'text',text:prompt}]}]})});
   return{img:null,text:(j.content||[]).map(c=>c.text||'').join('')}}
  /* OpenAI-kompatibel: openai, mistral, openrouter, custom */
  const base=aiBase(p);if(!base)throw new Error('Basis-Adresse fehlt (KI → Schlüssel & Modelle).');const H_={Authorization:'Bearer '+key};

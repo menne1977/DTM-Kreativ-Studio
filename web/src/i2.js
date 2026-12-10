@@ -105,6 +105,10 @@ function printDlg(keep){if(!hasDoc())return;
   out.push(H('div',{class:'note'},'Stärke = wie kräftig die Patrone druckt (100 = normal). Kurve über 100 druckt Mitteltöne heller, unter 100 dunkler. Limit = höchste Tintenmenge dieser Farbe. Leere Patronen auf „— (leer)“ stellen.'));
   out.push(numRow('Gesamttinte max. (%)',P,'tac',100,400,5,rv),numRow('Schwarz-Anteil (GCR %)',P,'gcr',0,100,1,rv),
    H('div',{class:'fr'},chk('Je Patrone eine Kanal-Datei mitspeichern (für RIP/Einzeldruck)',P,'sep',ripSave)));
+  if(!P.icc)P.icc={name:'',intent:0};
+  out.push(H('h4',{},'ICC-Druckerprofil'),H('div',{class:'fr'},H('label',{},'Profil'),selEl(P.icc.name,[{o:[['','Keins (Treiber regelt die Farbe)'],...((typeof ICC!=='undefined'?ICC.list:[]).filter(r=>r.cs==='RGB').map(r=>[r.name,r.name]))]}],v=>{P.icc.name=v;ripSave();refresh()}),H('button',{onclick:()=>{closeModal();iccMgrDlg()}},'Profile laden …')),
+   H('div',{class:'fr'},H('label',{},'Umrechnung'),selEl(String(P.icc.intent||0),[{o:[['0','Wahrnehmung (Fotos)'],['1','Relativ farbmetrisch (Logos)'],['2','Sättigung (Grafiken)']]}],v=>{P.icc.intent=+v;ripSave();refresh()})),
+   H('div',{class:'note'},'Mit Profil: im Druckertreiber Farbmanagement ausschalten („Keine Farbkorrektur“ / „Aus“), sonst wird doppelt korrigiert. Wirkt nur, wenn „Tinten-Profil & Farbabgleich anwenden“ (Reiter Verfahren) an ist. CMYK-Profile siehst du unter Filter → ICC als Softproof.'));
   out.push(H('h4',{},'Farbabgleich'),H('div',{class:'note'},'Drucke den Testchart (Knopf unten), vergleiche mit dem Bildschirm und korrigiere hier, bis die Farben stimmen.'));
   const C=P.corr;out.push(numRow('Helligkeit',C,'bri',-50,50,1,rv),numRow('Kontrast',C,'con',-50,100,1,rv),numRow('Gamma (100 = neutral)',C,'gam',50,200,1,rv),numRow('Sättigung',C,'sat',-100,100,1,rv),numRow('Farbton drehen (°)',C,'hue',-180,180,1,rv),
    numRow('Rot-Anteil',C,'r',-50,50,1,rv),numRow('Grün-Anteil',C,'g',-50,50,1,rv),numRow('Blau-Anteil',C,'b',-50,50,1,rv),numRow('Schwarzpunkt',C,'bp',0,30,1,rv),numRow('Weißpunkt',C,'wp',0,30,1,rv));
