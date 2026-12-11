@@ -396,9 +396,6 @@ public class MainActivity extends Activity {
                 return best;
             } catch (Exception e) { return ""; }
         }
-        @JavascriptInterface public void keepScreenOn(final boolean on) {
-            runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
-        }
         @JavascriptInterface public String epUdp(String host, int port, String b64, int timeout, boolean bc) { return ep().udp(host, port, b64, timeout, bc); }
         @JavascriptInterface public String epUsbList() { return ep().usbList(); }
         @JavascriptInterface public String epUsbOpen(String id, int idx) { return ep().usbOpen(id, idx); }
