@@ -89,14 +89,14 @@ const hasDoc=()=>S.w>0&&S.layers.length>0;
 /* ===================== Rückgängig ===================== */
 let UNDO=[],REDO=[];
 function pxE(c,r){if(r){const x=Math.max(0,Math.floor(r.x0)),y=Math.max(0,Math.floor(r.y0)),x1=Math.min(c.width,Math.ceil(r.x1)),y1=Math.min(c.height,Math.ceil(r.y1));if(x1>x&&y1>y&&(x1-x)*(y1-y)<c.width*c.height*0.85){const d=mk(x1-x,y1-y);cx(d).drawImage(c,x,y,x1-x,y1-y,0,0,x1-x,y1-y);return{t:'px',c,d,r:{x,y,w:x1-x,h:y1-y}}}}return{t:'px',c,d:cloneC(c)}}
-function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
+function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,parts:l.parts})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
 function pushU(entries,key){
  if(!Array.isArray(entries))entries=[entries];
  const now=Date.now();
  if(key&&UNDO.length&&UNDO[UNDO.length-1].key===key&&now-UNDO[UNDO.length-1].tm<1500){UNDO[UNDO.length-1].tm=now;return}
  entries.key=key;entries.tm=now;UNDO.push(entries);REDO=[];while(UNDO.length>CFG.undoMax)UNDO.shift();S.changed=true;updUndoBtns();
 }
-function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
+function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;l.parts=o.parts;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
 function undo(){tfCommit();if(!UNDO.length){toast('Nichts mehr rückgängig');return}const e=UNDO.pop();REDO.push(applyE(e));afterChange(true)}
 function redo(){tfCommit();if(!REDO.length){toast('Nichts zum Wiederholen');return}const e=REDO.pop();UNDO.push(applyE(e));afterChange(true)}
 function updUndoBtns(){$('#bUndo').disabled=!UNDO.length;$('#bRedo').disabled=!REDO.length}

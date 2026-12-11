@@ -364,14 +364,14 @@ const hasDoc=()=>S.w>0&&S.layers.length>0;
 /* ===================== Rückgängig ===================== */
 let UNDO=[],REDO=[];
 function pxE(c,r){if(r){const x=Math.max(0,Math.floor(r.x0)),y=Math.max(0,Math.floor(r.y0)),x1=Math.min(c.width,Math.ceil(r.x1)),y1=Math.min(c.height,Math.ceil(r.y1));if(x1>x&&y1>y&&(x1-x)*(y1-y)<c.width*c.height*0.85){const d=mk(x1-x,y1-y);cx(d).drawImage(c,x,y,x1-x,y1-y,0,0,x1-x,y1-y);return{t:'px',c,d,r:{x,y,w:x1-x,h:y1-y}}}}return{t:'px',c,d:cloneC(c)}}
-function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
+function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,parts:l.parts})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
 function pushU(entries,key){
  if(!Array.isArray(entries))entries=[entries];
  const now=Date.now();
  if(key&&UNDO.length&&UNDO[UNDO.length-1].key===key&&now-UNDO[UNDO.length-1].tm<1500){UNDO[UNDO.length-1].tm=now;return}
  entries.key=key;entries.tm=now;UNDO.push(entries);REDO=[];while(UNDO.length>CFG.undoMax)UNDO.shift();S.changed=true;updUndoBtns();
 }
-function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
+function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;l.parts=o.parts;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
 function undo(){tfCommit();if(!UNDO.length){toast('Nichts mehr rückgängig');return}const e=UNDO.pop();REDO.push(applyE(e));afterChange(true)}
 function redo(){tfCommit();if(!REDO.length){toast('Nichts zum Wiederholen');return}const e=REDO.pop();UNDO.push(applyE(e));afterChange(true)}
 function updUndoBtns(){$('#bUndo').disabled=!UNDO.length;$('#bRedo').disabled=!REDO.length}
@@ -1513,7 +1513,7 @@ async function produce(o,prev){
  if(o.sharp>0&&lay.tw*lay.th<=40e6){const g=cx(d),id=g.getImageData(0,0,d.width,d.height);FILTERS.sharp.f(id.data,d.width,d.height,{a:o.sharp,r:Math.max(1,Math.round(lay.tw/Math.max(600,src.width)))});g.putImageData(id,0,0)}
  postPx(d,o);
  let dPre=null;
- if(o.rip){if(P.icc&&P.icc.name){try{const dP=await iccGet(P.icc.name);const key=P.icc.name+'|'+P.icc.intent;if(!produce._x||produce._k!==key){produce._x=iccBuild({src:null,dst:dP,intent:+P.icc.intent||0,proof:false});produce._k=key}iccApplyCanvas(d,produce._x)}catch(e){if(!prev)toast('ICC-Profil: '+e.message,4000)}}corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P)}
+ if(o.rip){if(P.icc&&P.icc.name){try{const dP=await iccGet(P.icc.name);const key=P.icc.name+'|'+P.icc.intent;if(!produce._x||produce._k!==key){produce._x=iccBuild({src:null,dst:dP,intent:+P.icc.intent||0,proof:false});produce._k=key}iccApplyCanvas(d,produce._x)}catch(e){if(!prev)toast('ICC-Profil: '+e.message,4000)}}corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P);if(prev&&P.icc&&P.icc.name&&P.icc.soft){try{const dP=await iccGet(P.icc.name);if(dP&&dP.cs==='RGB'){const key=P.icc.name+'|'+(P.icc.intent||0);if(!produce._xs||produce._ks!==key){produce._xs=iccBuild({src:dP,dst:null,intent:+P.icc.intent||0,proof:false});produce._ks=key}iccApplyCanvas(d,produce._xs)}}catch(e){}}}
  let wm=null;if(o.white&&o.mode==='dtf')wm=whiteMask(d,P.white,lay.dpi,o.cut>0);
  let c=composeSheet(d,lay,o.bgW?'#fff':null,o.marks),white=wm?composeSheet(wm,lay,'#fff',false):null;
  let channels=null;
@@ -1671,7 +1671,7 @@ function printDlg(keep){if(!hasDoc())return;
   if(!P.icc)P.icc={name:'',intent:0};
   out.push(H('h4',{},'ICC-Druckerprofil'),H('div',{class:'fr'},H('label',{},'Profil'),selEl(P.icc.name,[{o:[['','Keins (Treiber regelt die Farbe)'],...((typeof ICC!=='undefined'?ICC.list:[]).filter(r=>r.cs==='RGB').map(r=>[r.name,r.name]))]}],v=>{P.icc.name=v;ripSave();refresh()}),H('button',{onclick:()=>{closeModal();iccMgrDlg()}},'Profile laden …')),
    H('div',{class:'fr'},H('label',{},'Umrechnung'),selEl(String(P.icc.intent||0),[{o:[['0','Wahrnehmung (Fotos)'],['1','Relativ farbmetrisch (Logos)'],['2','Sättigung (Grafiken)']]}],v=>{P.icc.intent=+v;ripSave();refresh()})),
-   H('div',{class:'note'},'Mit Profil: im Druckertreiber Farbmanagement ausschalten („Keine Farbkorrektur“ / „Aus“), sonst wird doppelt korrigiert. Wirkt nur, wenn „Tinten-Profil & Farbabgleich anwenden“ (Reiter Verfahren) an ist. CMYK-Profile siehst du unter Filter → ICC als Softproof.'));
+   H('div',{class:'fr'},chk('Softproof: Vorschau zeigt, wie der Druck auf dem Papier aussieht',P.icc,'soft',()=>{ripSave();refresh()})),H('div',{class:'note'},'Softproof ändert nur die Seitenvorschau, nicht den Druck. Ohne Softproof zeigt die Vorschau die Werte, die an den Drucker gehen (wirkt am Bildschirm oft blass). '),H('div',{class:'note'},'Mit Profil: im Druckertreiber Farbmanagement ausschalten („Keine Farbkorrektur“ / „Aus“), sonst wird doppelt korrigiert. Wirkt nur, wenn „Tinten-Profil & Farbabgleich anwenden“ (Reiter Verfahren) an ist. CMYK-Profile siehst du unter Filter → ICC als Softproof.'));
   out.push(H('h4',{},'Farbabgleich'),H('div',{class:'note'},'Drucke den Testchart (Knopf unten), vergleiche mit dem Bildschirm und korrigiere hier, bis die Farben stimmen.'));
   const C=P.corr;out.push(numRow('Helligkeit',C,'bri',-50,50,1,rv),numRow('Kontrast',C,'con',-50,100,1,rv),numRow('Gamma (100 = neutral)',C,'gam',50,200,1,rv),numRow('Sättigung',C,'sat',-100,100,1,rv),numRow('Farbton drehen (°)',C,'hue',-180,180,1,rv),
    numRow('Rot-Anteil',C,'r',-50,50,1,rv),numRow('Grün-Anteil',C,'g',-50,50,1,rv),numRow('Blau-Anteil',C,'b',-50,50,1,rv),numRow('Schwarzpunkt',C,'bp',0,30,1,rv),numRow('Weißpunkt',C,'wp',0,30,1,rv));
@@ -2306,7 +2306,7 @@ function iccMgrDlg(){const list=H('div',{style:'display:flex;flex-direction:colu
   ICC.list.forEach(r=>list.append(H('div',{class:'fr',style:'justify-content:space-between;border:1px solid var(--line);border-radius:9px;padding:6px 10px'},H('div',{},H('b',{},r.name),H('div',{style:'color:var(--dim);font-size:12px'},r.file+' · '+r.cs+' → '+r.pcs+(CLSN[r.cls]?' · '+CLSN[r.cls]:''))),H('button',{onclick:async()=>{await iTx('readwrite',s=>s.delete(r.name));delete _iccCache[r.name];await iccLoadAll();render()}},'Entfernen'))))};render();
  modal('Farbprofile (ICC / ICM)',[H('div',{style:'display:flex;flex-direction:column;gap:10px'},H('div',{style:'color:var(--dim);font-size:13px;line-height:1.45'},'Lade die ICC-Profile deines Druckers, Papiers oder deiner DTF-Folie. Benutzt werden sie unter Filter → „ICC-Farbprofil anwenden“ und im Druck-Studio (Reiter „Tinten & Farbe“).'),
   H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{const i=H('input',{type:'file',multiple:true,accept:'.icc,.icm',onchange:async e=>{await iccAddFiles([...e.target.files]);render()}});i.click()}},'ICC-/ICM-Dateien laden …')),list)],[['Fertig']])}
-function iccFilterDlg(){if(!hasDoc())return;const o={src:'',dst:'',intent:0,mode:'conv'};let X=null,t=null;const{c:src}=previewSrc();const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(36vh,320px)'},pv);const msg=H('div',{style:'font-size:12.5px;color:var(--dim)'});
+function iccFilterDlg(pre){if(!hasDoc()){toast('Erst ein Bild öffnen');return}const o={src:'',dst:(pre&&pre.dst)||'',intent:(pre&&pre.intent)||0,mode:(pre&&pre.mode)||'conv'};let X=null,t=null;const{c:src}=previewSrc();const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(36vh,320px)'},pv);const msg=H('div',{style:'font-size:12.5px;color:var(--dim)'});
  const sel=(k,opts)=>{const e=H('select',{onchange:ev=>{o[k]=ev.target.value;sched()}},...opts.map(([v,l])=>H('option',{value:v,selected:String(o[k])===String(v)},l)));return e};
  const draw=async()=>{try{const sP=await iccGet(o.src),dP=await iccGet(o.dst);if(!sP&&!dP&&o.mode!=='proof'){msg.textContent='Quelle und Ziel sind sRGB – keine Änderung.';X=null}else{X=iccBuild({src:sP,dst:dP,intent:+o.intent,proof:o.mode==='proof'});msg.textContent=o.mode==='proof'?'Vorschau: so ungefähr sieht das Bild gedruckt aus. Beim Anwenden wird diese Simulation ins Bild gerechnet.':'Bild wird in den Zielfarbraum umgerechnet. Danach im Druckertreiber das Farbmanagement ausschalten („Keine Farbkorrektur“).'}
    const g=cx(pv);g.clearRect(0,0,pv.width,pv.height);g.drawImage(src,0,0);if(X)iccApplyCanvas(pv,X)}catch(e){msg.textContent=e.message;msg.style.color='var(--danger)';X=null}};
@@ -2773,6 +2773,223 @@ try{MENUS['Extras'].push('-');if(PDK)MENUS['Extras'].push(['📲 Pad als Zeichen
  PDK?H('button',{style:'min-height:40px;font-size:13px',onclick:()=>padHostDlg()},'📲 Pad als Zeichentablett verbinden'):H('button',{style:'min-height:40px;font-size:13px',onclick:()=>padClientOpen()},'📲 Als Zeichentablett für PC nutzen')))};
  add();try{const r0=renderStartPresets;renderStartPresets=function(){r0();add()}}catch(e){}})();
 try{MANUAL.push(['Pad als Zeichentablett am PC',`<p>Das Bild bleibt am PC (Windows oder Mac) – das Pad zeigt es live und wird zum Zeichentablett mit Stiftdruck.</p><p><b>1. Am PC:</b> Extras → <i>📲 Pad als Zeichentablett</i>. Es erscheinen die Adresse des PCs und ein 4-stelliger Code. Fragt Windows nach der Firewall: „Zugriff zulassen“ (private Netzwerke).</p><p><b>2. Am Pad:</b> Extras → <i>📲 Als Zeichentablett für PC nutzen</i> (auch auf dem Startbildschirm). „PC suchen“ tippen oder die Adresse eingeben, dann den Code.</p><p><b>Zeichnen:</b> Mit dem Stift zeichnen. Ohne Stift zeichnet der Finger; sobald ein Stift benutzt wird, verschiebt und zoomt der Finger nur noch die Ansicht (umstellbar mit „☝“). Zwei Finger verschieben und zoomen immer. Zwei Finger kurz tippen = Rückgängig, drei = Wiederholen. Oben: Werkzeug, Größe, Farbe, Rückgängig. Alle anderen Einstellungen (Pinselart, Ebenen, Filter) macht man am PC – das Pad übernimmt sie sofort.</p><p><b>Verbindung:</b> Beide Geräte im selben WLAN. Ohne Router: Pad-Hotspot einschalten und den PC damit verbinden, oder das Pad per USB-Kabel anschließen und „USB-Tethering“ einschalten – das ist am schnellsten. Bluetooth wird nicht genutzt, weil es für das Live-Bild zu langsam ist.</p><p>Bricht das WLAN kurz ab, verbindet sich das Pad von selbst neu.</p>`])}catch(e){}
+
+/* ===================== Ebenen: Zusammenfügen wieder trennen ===================== */
+/* Eine zusammengefügte Ebene merkt sich ihre Ursprungsebenen (l.parts = {recs:[…unten→oben], dirty}). */
+function lrec(l,c){return{name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,c:c||l.c,parts:l.parts||null}}
+function mergeDown(){if(S.ai<1){toast('Keine Ebene darunter');return}tfCommit();const up=AL(),lo=S.layers[S.ai-1];
+ const e=docE();const recLo=lrec(lo,cloneC(lo.c)),recUp=lrec(up);lo.parts=null;
+ pushU([e,pxE(lo.c)]);const g=lo.x;g.save();g.globalAlpha=up.op;g.globalCompositeOperation=up.blend;if(up.vis)g.drawImage(up.c,0,0);g.restore();
+ lo.parts={recs:[recLo,recUp],dirty:false};S.layers.splice(S.ai,1);S.ai--;afterChange(true);toast('Zusammengefügt – mit ⛓ (Ebene → Zusammenfügen trennen) wieder aufteilbar',3500)}
+function flattenAll(){if(S.layers.length<2)return;tfCommit();pushU(docE());const recs=S.layers.map(l=>lrec(l));const c=flatten();const l=newLayer('Hintergrund');l.x.drawImage(c,0,0);l.parts={recs,dirty:false};S.layers=[l];S.ai=0;afterChange(true);toast('Auf eine Ebene reduziert – mit ⛓ wieder aufteilbar',3500)}
+function mergeVisible(){const vs=S.layers.filter(l=>l.vis);if(vs.length<2){toast('Mindestens zwei sichtbare Ebenen nötig');return}tfCommit();pushU(docE());const recs=vs.map(l=>lrec(l));
+ const c=mk(S.w,S.h),g=cx(c);for(const l of vs){g.globalAlpha=l.op;g.globalCompositeOperation=l.blend;g.drawImage(l.c,0,0)}g.globalAlpha=1;g.globalCompositeOperation='source-over';
+ const top=S.layers.indexOf(vs[vs.length-1]);const nl=newLayer('Zusammengefügt');nl.x.drawImage(c,0,0);nl.parts={recs,dirty:false};
+ const rest=S.layers.filter(l=>!l.vis);const pos=S.layers.slice(0,top+1).filter(l=>!l.vis).length;
+ S.layers=S.layers.filter(l=>!l.vis);S.layers.splice(pos,0,nl);S.ai=pos;afterChange(true);toast('Sichtbare Ebenen zusammengefügt – mit ⛓ wieder aufteilbar',3500)}
+function splitLayer(force){const l=AL();if(!l||!l.parts){toast('Diese Ebene wurde nicht zusammengefügt – es gibt nichts zu trennen');return}
+ if(l.parts.dirty&&!force){modal('Ebenen trennen?',[H('div',{style:'line-height:1.5'},'Die zusammengefügte Ebene wurde seitdem bemalt oder verändert. Beim Trennen kommen die ursprünglichen Ebenen zurück – <b>die Änderungen an der zusammengefügten Ebene gehen dabei verloren</b>. (Mit Rückgängig holst du sie zurück.)')],[['Abbrechen'],['Trotzdem trennen',()=>{splitLayer(true)},'dang']]);return}
+ tfCommit();pushU(docE());const ls=l.parts.recs.map(r=>{const n=newLayer(r.name);n.x.drawImage(r.c,0,0);Object.assign(n,{vis:r.vis,op:r.op,blend:r.blend,lockA:r.lockA,parts:r.parts||null});return n});
+ const i=S.layers.indexOf(l);S.layers.splice(i,1,...ls);S.ai=i+ls.length-1;afterChange(true);toast(ls.length+' Ebenen wiederhergestellt')}
+/* Änderungen an zusammengefügten Ebenen merken */
+var _pushU0=pushU;pushU=function(en,key){try{for(const x of(Array.isArray(en)?en:[en])){if(x&&x.t==='px'){const l=S.layers.find(L=>L.c===x.c);if(l&&l.parts)l.parts.dirty=true}}}catch(e){}return _pushU0.apply(this,arguments)};
+/* Panel: ⛓-Knopf an zusammengefügten Ebenen */
+var _renderLayers0=renderLayers;renderLayers=function(){_renderLayers0();try{const rows=document.querySelectorAll('#layerList .lr');const n=S.layers.length;rows.forEach((row,k)=>{const i=n-1-k,l=S.layers[i];if(!l||!l.parts)return;const more=row.querySelector('button:last-child');const b=H('button',{class:'ib',title:'Zusammengefügte Ebene wieder in '+l.parts.recs.length+' Ebenen trennen',style:'font-size:15px',onclick:e=>{e.stopPropagation();S.ai=i;splitLayer()}},'⛓');row.insertBefore(b,more)})}catch(e){}};
+var _buildLayerBar0=buildLayerBar;buildLayerBar=function(){_buildLayerBar0();const b=$('#layerBar');if(b)b.append(H('button',{class:'ib',title:'Zusammengefügte Ebene trennen',style:'font-size:15px',onclick:()=>splitLayer()},'⛓'))};
+buildLayerBar();
+try{const m=MENUS['Ebene'];const i=m.findIndex(x=>Array.isArray(x)&&x[0]==='Auf eine Ebene reduzieren');m.splice(i>=0?i:7,1,['Auf eine Ebene reduzieren',()=>flattenAll()]);m.splice(m.findIndex(x=>Array.isArray(x)&&x[0]==='Mit darunter zusammenfügen'),1,['Mit darunter zusammenfügen',()=>mergeDown()]);
+ m.splice((i>=0?i:7)+1,0,['Sichtbare Ebenen zusammenfügen',()=>mergeVisible()],['⛓ Zusammenfügen trennen (Ebenen wiederherstellen)',()=>splitLayer()]);buildMenubar()}catch(e){}
+renderLayers();
+/* Speichern: zusammengefügte Ebenen bleiben auch in Projekten, Sitzung und Autosave trennbar */
+async function partOut(p){if(!p||!p.recs)return null;const recs=[];for(const r of p.recs)recs.push({name:r.name,vis:r.vis,op:r.op,blend:r.blend,lockA:r.lockA,blob:await canvasBlob(r.c,'image/png'),parts:await partOut(r.parts)});return{recs,dirty:!!p.dirty}}
+async function partIn(q){if(!q||!q.recs)return null;const recs=[];for(const r of q.recs){const c=r.blob?await blobToCanvas(r.blob):await blobToCanvas(await(await fetch(r.png)).blob());recs.push({name:r.name,vis:r.vis!==false,op:r.op==null?1:r.op,blend:r.blend||'source-over',lockA:!!r.lockA,c,parts:await partIn(r.parts)})}return{recs,dirty:!!q.dirty}}
+function blobUrl(b){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)})}
+async function partJson(p){if(!p)return null;const recs=[];for(const r of p.recs)recs.push({name:r.name,vis:r.vis,op:r.op,blend:r.blend,lockA:r.lockA,png:await blobUrl(r.blob),parts:await partJson(r.parts)});return{recs,dirty:p.dirty}}
+var _serialize0=serialize;serialize=async function(){const p=await _serialize0();for(let i=0;i<S.layers.length;i++){if(S.layers[i].parts&&p.layers[i])p.layers[i].parts=await partOut(S.layers[i].parts)}return p};
+var _recOf0=recOf;recOf=async function(s){const p=await _recOf0(s);for(let i=0;i<s.layers.length;i++){if(s.layers[i].parts&&p.layers[i])p.layers[i].parts=await partOut(s.layers[i].parts)}return p};
+var _deserialize0=deserialize;deserialize=async function(p){await _deserialize0(p);for(let i=0;i<S.layers.length;i++){const q=p.layers[i]&&p.layers[i].parts;if(q){try{S.layers[i].parts=await partIn(q)}catch(e){}}}renderLayers()};
+exportProjFile=async function(){if(!hasDoc())return;await busy('Projektdatei wird erstellt…',async()=>{const o=await serialize();const layers=[];for(const q of o.layers){layers.push({name:q.name,vis:q.vis,op:q.op,blend:q.blend,lockA:q.lockA,png:await blobUrl(q.blob),parts:await partJson(q.parts)})}
+ const json=JSON.stringify({app:'DTM-Kreativ-Studio',v:1,w:o.w,h:o.h,dpi:o.dpi,name:o.name,layers});download(new Blob([json],{type:'application/json'}),safeName(S.name)+'.dtmstudio')})};
+try{MANUAL.push(['Ebenen zusammenfügen und wieder trennen',`<p>Wenn du Ebenen zusammenfügst (<i>Ebene → Mit darunter zusammenfügen</i>, <i>Sichtbare Ebenen zusammenfügen</i> oder <i>Auf eine Ebene reduzieren</i>), merkt sich die neue Ebene ihre Ursprungsebenen. Sie bekommt im Ebenen-Fenster einen <b>⛓</b>-Knopf.</p><p><b>Trennen:</b> auf ⛓ tippen oder <i>Ebene → Zusammenfügen trennen</i>. Alle Ursprungsebenen kommen mit Namen, Deckkraft und Füllmethode zurück. Mehrfach zusammengefügte Ebenen lassen sich Stufe für Stufe wieder auflösen.</p><p>Hast du die zusammengefügte Ebene danach bemalt oder verändert, fragt die App vor dem Trennen nach – diese Änderungen gehen beim Trennen verloren. Das gemerkte Zusammenfügen bleibt auch beim Speichern des Projekts, in der Projektdatei und nach einem Neustart erhalten.</p>`])}catch(e){}
+
+/* ===================== ICC: Vorschau, Vergleich, Softproof ===================== */
+function iccSample(){if(hasDoc()){try{const{c}=previewSrc(360);return c}catch(e){}}
+ const W=360,Hh=230,c=mk(W,Hh),g=cx(c);const gr=g.createLinearGradient(0,0,W,0);['#f00','#ff0','#0f0','#0ff','#00f','#f0f','#f00'].forEach((k,i)=>gr.addColorStop(i/6,k));g.fillStyle=gr;g.fillRect(0,0,W,60);
+ const gy=g.createLinearGradient(0,0,W,0);gy.addColorStop(0,'#000');gy.addColorStop(1,'#fff');g.fillStyle=gy;g.fillRect(0,60,W,30);
+ const sw=['#f2c6a8','#c98c6a','#8a5a3b','#e8b4a0','#3a7bd5','#2fa84f','#e03a3a','#f5c518','#7b4fa8','#1d9aa0','#ff7f27','#d91c81'];sw.forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*30,90,30,70)});
+ const vg=g.createLinearGradient(0,160,0,Hh);vg.addColorStop(0,'#ff3b30');vg.addColorStop(.5,'#2d6cdf');vg.addColorStop(1,'#10b981');g.fillStyle=vg;g.fillRect(0,160,W,70);return c}
+var _iccBuilt={};
+async function iccProofX(name,intent,mode){const k=name+'|'+intent+'|'+mode;if(_iccBuilt[k])return _iccBuilt[k];const P=await iccGet(name);const X=iccBuild({src:null,dst:P,intent:+intent||0,proof:mode!=='conv'});_iccBuilt[k]=X;return X}
+function iccPrevCanvas(src,X,w){const s=Math.min(1,w/src.width),W=Math.max(1,Math.round(src.width*s)),Hh=Math.max(1,Math.round(src.height*s));const c=mk(W,Hh);cx(c).drawImage(src,0,0,W,Hh);if(X)iccApplyCanvas(c,X);return c}
+iccMgrDlg=function(){const list=H('div',{style:'display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow:auto'});const stat=H('div',{style:'color:var(--dim);font-size:12.5px;min-height:16px'});
+ const src=iccSample();let tok=0;
+ const render=async()=>{const my=++tok;list.innerHTML='';
+  if(!ICC.list.length){list.append(H('div',{style:'color:var(--dim)'},'Noch keine Profile. ICC/ICM-Dateien bekommst du vom Druckerhersteller, Papier-/Folienhersteller oder DTF-Tintenlieferanten.'));return}
+  const cells=[];
+  for(const r of ICC.list){const a=H('canvas',{style:'width:112px;height:auto;border-radius:6px;background:#222;cursor:pointer'}),b=H('canvas',{style:'width:112px;height:auto;border-radius:6px;background:#222;cursor:pointer'});
+   const open=()=>iccCompareDlg(r.name);a.onclick=b.onclick=open;
+   a.width=112;a.height=Math.round(112*src.height/src.width);b.width=112;b.height=a.height;
+   const info=H('div',{style:'flex:1;min-width:0'},H('b',{style:'word-break:break-word'},r.name),H('div',{style:'color:var(--dim);font-size:12px'},r.file+' · '+r.cs+' → '+r.pcs+(CLSN[r.cls]?' · '+CLSN[r.cls]:'')),H('div',{class:'fr',style:'margin-top:4px;gap:6px;flex-wrap:wrap'},H('button',{onclick:open},'🔍 Vorschau groß'),H('button',{onclick:()=>{closeModal();iccFilterDlg({dst:r.name,mode:'proof'})}},'Anwenden …'),H('button',{onclick:async()=>{await iTx('readwrite',s=>s.delete(r.name));delete _iccCache[r.name];for(const k in _iccBuilt)if(k.startsWith(r.name+'|'))delete _iccBuilt[k];await iccLoadAll();render()}},'Entfernen')));
+   const row=H('div',{style:'display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:8px 10px'},H('div',{style:'display:flex;flex-direction:column;gap:2px;align-items:center'},a,H('small',{style:'color:var(--dim)'},'Original')),H('div',{style:'display:flex;flex-direction:column;gap:2px;align-items:center'},b,H('small',{style:'color:var(--dim)'},'So gedruckt')),info);
+   list.append(row);cells.push([r,a,b])}
+  for(const[r,a,b]of cells){if(my!==tok)return;cx(a).drawImage(src,0,0,a.width,a.height);await new Promise(rs=>setTimeout(rs,15));if(my!==tok)return;
+   try{const X=await iccProofX(r.name,0,'proof');const c=iccPrevCanvas(src,X,b.width);b.height=c.height;cx(b).drawImage(c,0,0)}catch(e){const g=cx(b);g.fillStyle='#333';g.fillRect(0,0,b.width,b.height);g.fillStyle='#f88';g.font='10px sans-serif';g.fillText('nicht lesbar',8,18);b.title=e.message}}};
+ const addFiles=async fl=>{stat.textContent='Lade …';const n=await iccAddFiles([...fl].filter(f=>/\.(icc|icm)$/i.test(f.name)||!f.name.includes('.')));stat.textContent=n?n+' Profil(e) hinzugefügt. Insgesamt '+ICC.list.length+'.':'Keine ICC-/ICM-Dateien erkannt.';render()};
+ const drop=H('div',{style:'border:2px dashed var(--line);border-radius:10px;padding:10px;text-align:center;color:var(--dim);font-size:13px'},'Dateien hier hineinziehen (mehrere gleichzeitig möglich)');
+ drop.addEventListener('dragover',e=>{e.preventDefault();drop.style.borderColor='var(--acc)'});drop.addEventListener('dragleave',()=>{drop.style.borderColor=''});drop.addEventListener('drop',e=>{e.preventDefault();drop.style.borderColor='';addFiles(e.dataTransfer.files)});
+ const isAnd=!!window.AndroidBridge;
+ modal('Farbprofile (ICC / ICM)',[H('div',{style:'display:flex;flex-direction:column;gap:10px'},H('div',{style:'color:var(--dim);font-size:13px;line-height:1.45'},'Lade beliebig viele ICC-Profile deines Druckers, Papiers oder deiner DTF-Folie. Rechts siehst du, wie ein Beispielbild damit gedruckt aussieht (Softproof); Antippen zeigt die große Vorher/Nachher-Ansicht. Benutzt werden die Profile unter Filter → „ICC-Farbprofil anwenden“ und im Druck-Studio.'),
+  H('div',{class:'fr',style:'flex-wrap:wrap;gap:8px'},H('button',{class:'pri',onclick:()=>{const i=H('input',{type:'file',multiple:true,accept:'.icc,.icm',onchange:e=>addFiles(e.target.files)});i.click()}},'ICC-/ICM-Dateien wählen …'),isAnd?'':H('button',{onclick:()=>{const i=H('input',{type:'file',multiple:true,webkitdirectory:true,onchange:e=>addFiles(e.target.files)});i.click()}},'Ganzen Ordner laden …')),
+  isAnd?H('div',{style:'color:var(--dim);font-size:12px'},'Tipp Android: Im Datei-Fenster die erste Datei lange gedrückt halten, dann weitere antippen und oben „Öffnen“ wählen. Oder mehrmals nacheinander laden – alles bleibt gespeichert.'):drop,stat,list)],[['Fertig']]);render()};
+function iccCompareDlg(name){const src=iccSample();const o={mode:'proof',intent:0,pos:50};const big=Math.min(560,Math.max(280,Math.round((window.innerWidth||800)*.7)));
+ const W=big,Hh=Math.round(big*src.height/src.width);const cv=H('canvas',{width:W,height:Hh,style:'width:100%;max-width:'+W+'px;border-radius:8px;touch-action:none;cursor:ew-resize;display:block;margin:0 auto'});const msg=H('div',{style:'font-size:12.5px;color:var(--dim);text-align:center;min-height:16px'});
+ let orig=iccPrevCanvas(src,null,W),after=null;
+ const draw=()=>{const g=cx(cv);g.clearRect(0,0,W,Hh);g.drawImage(orig,0,0,W,Hh);if(after){const x=Math.round(W*o.pos/100);g.save();g.beginPath();g.rect(x,0,W-x,Hh);g.clip();g.drawImage(after,0,0,W,Hh);g.restore();g.fillStyle='#fff';g.fillRect(x-1,0,2,Hh);g.strokeStyle='#0008';g.strokeRect(x-1.5,0,3,Hh);g.beginPath();g.arc(x,Hh/2,13,0,7);g.fillStyle='#fff';g.fill();g.fillStyle='#333';g.font='bold 14px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('↔',x,Hh/2+1);
+   g.font='bold 12px sans-serif';g.textAlign='left';g.fillStyle='rgba(0,0,0,.55)';g.fillRect(6,6,70,20);g.fillStyle='#fff';g.fillText('Original',12,16);g.textAlign='right';g.fillStyle='rgba(0,0,0,.55)';g.fillRect(W-80,6,74,20);g.fillStyle='#fff';g.fillText(o.mode==='proof'?'So gedruckt':'Umgewandelt',W-12,16)}};
+ const calc=async()=>{try{msg.style.color='var(--dim)';msg.textContent='Wird berechnet …';await new Promise(r=>setTimeout(r,20));const X=await iccProofX(name,o.intent,o.mode);after=iccPrevCanvas(src,X,W);msg.textContent=o.mode==='proof'?'Softproof: ungefähr so sieht das Bild auf diesem Drucker/Papier aus. Farben außerhalb des Druckbereichs werden schwächer.':'Umwandlung: so sehen die Werte aus, die an den Drucker gehen (wirken am Bildschirm oft blass oder verschoben – das ist normal).'}catch(e){after=null;msg.style.color='var(--danger)';msg.textContent=e.message}draw()};
+ const mv=e=>{const r=cv.getBoundingClientRect();o.pos=Math.max(0,Math.min(100,(e.clientX-r.left)/r.width*100));draw()};let drag=false;cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);mv(e)});cv.addEventListener('pointermove',e=>{if(drag)mv(e)});cv.addEventListener('pointerup',()=>{drag=false});
+ modal('Vorschau: '+name,[H('div',{style:'display:flex;flex-direction:column;gap:10px'},cv,msg,H('div',{class:'fr'},H('label',{},'Ansicht'),tgl([['proof','Softproof (wie gedruckt)'],['conv','Umgewandelt (Druckerwerte)']],o,'mode',calc)),H('div',{class:'fr'},H('label',{},'Umrechnung'),tgl([[0,'Wahrnehmung'],[1,'Rel. farbmetrisch'],[2,'Sättigung']],o,'intent',calc)),H('div',{style:'color:var(--dim);font-size:12px'},hasDoc()?'Als Beispiel dient dein aktuelles Bild.':'Kein Bild offen – als Beispiel dient ein Testbild mit Farbverläufen, Hauttönen und Grautreppe.'))],
+  [['Zurück',()=>{setTimeout(iccMgrDlg,30)}],['Auf Bild anwenden …',()=>{setTimeout(()=>iccFilterDlg({dst:name,mode:o.mode,intent:o.intent}),30)},'pri']]);calc()}
+
+/* ===================== Text: viele Effekte, Stile, Schriftliste mit Pfeiltasten ===================== */
+var TXB={fill:'solid',c1:'#000000',c2:'#ffffff',fang:90,fsc:14,
+ outline:0,oc:'#ffffff',opos:'out',o2:0,oc2:'#000000',
+ shadow:false,shc:'#000000',shd:6,shb:8,sha:45,shop:60,
+ glow:0,glc:'#ffd400',gls:2,
+ depth:0,dst:'ext',dang:45,c3:'#444444',
+ bevel:0,gloss:0,box:false,boxc:'#ffeb3b',boxp:20,boxr:12,
+ curve:0,ls:0,lh:1.2,cas:'none',ul:false,st:false};
+var FONT_EXTRA=['Verdana','Tahoma','Trebuchet MS','Segoe UI','Calibri','Cambria','Candara','Consolas','Constantia','Corbel','Franklin Gothic Medium','Palatino Linotype','Book Antiqua','Garamond','Lucida Console','Lucida Sans Unicode','Brush Script MT','Segoe Script','Ink Free','Gabriola','Bahnschrift','Century Gothic','Rockwell','Copperplate','Papyrus','Futura','Gill Sans','Helvetica Neue','Helvetica','Optima','Didot','Baskerville','Bookman','Avenir','Menlo','Monaco','Courier','Hoefler Text','Noteworthy','Marker Felt','Chalkboard SE','Roboto','Noto Sans','Noto Serif','Open Sans','Lato','Montserrat','Oswald'];
+function fontHas(n){try{const m=document.createElement('canvas').getContext('2d'),t='mmmmmmmmmmlliWW@#';return['monospace','serif','sans-serif'].some(b=>{m.font='72px '+b;const w0=m.measureText(t).width;m.font='72px "'+n+'",'+b;return m.measureText(t).width!==w0})}catch(e){return false}}
+function fontsExtra(){if(fontsExtra.done)return;fontsExtra.done=true;for(const n of FONT_EXTRA){const v='"'+n+'", sans-serif';if(!FONTS.some(f=>f[0]===v||f[1]===n)&&fontHas(n)){const i=FONTS.findIndex(f=>/★$/.test(f[1]));const e=[v,n];if(i<0)FONTS.push(e);else FONTS.splice(i,0,e)}}}
+const txHexRgb=h=>{h=String(h||'#000').replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16)||0;return[(n>>16)&255,(n>>8)&255,n&255]};
+const txMix=(a,b,t)=>{const x=txHexRgb(a),y=txHexRgb(b);return'#'+[0,1,2].map(i=>('0'+Math.round(x[i]+(y[i]-x[i])*t).toString(16)).slice(-2)).join('')};
+const txRgba=(h,a)=>{const x=txHexRgb(h);return`rgba(${x[0]},${x[1]},${x[2]},${a})`};
+function txRR(g,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+const TX_GRADS={rainbow:[[0,'#ff3b30'],[.17,'#ff9500'],[.33,'#ffd60a'],[.5,'#34c759'],[.67,'#0a84ff'],[.83,'#5e5ce6'],[1,'#ff2d92']],chrome:[[0,'#ffffff'],[.42,'#8fa4bd'],[.5,'#1f2a3a'],[.58,'#9db3cc'],[1,'#ffffff']],gold:[[0,'#fff6c0'],[.4,'#f5c84c'],[.5,'#9a6a00'],[.62,'#ffe27a'],[1,'#b07a10']],fire:[[0,'#fff3a0'],[.45,'#ff9a1f'],[1,'#d11a0a']],ice:[[0,'#ffffff'],[.5,'#9fe3ff'],[1,'#2f7de1']]};
+/* Zeichnet Text mit allen Effekten auf eine eigene Fläche. k = Maßstab (Vorschau), Rückgabe {c, ox, oy} */
+function txtRender(o,txt,k){k=k||1;const size=Math.max(3,o.size*k),lh=size*(o.lh||1.2),e=v=>(v||0)*k;
+ let T=String(txt==null||txt===''?' ':txt);if(o.cas==='up')T=T.toUpperCase();else if(o.cas==='low')T=T.toLowerCase();const lines=T.split('\n');
+ const fs=`${o.italic?'italic ':''}${o.bold?'bold ':''}${size}px ${o.font}`;const m0=mk(4,4),mg=cx(m0);mg.font=fs;const hasLS='letterSpacing'in mg,LS=(o.ls||0)*size/100;
+ const wid=s=>{if(hasLS){mg.letterSpacing=LS+'px';return mg.measureText(s).width}return mg.measureText(s).width+LS*[...s].length};
+ const W=lines.map(wid),BW=Math.max(1,...W),BH=lines.length*lh,th=(o.curve||0)*Math.PI/180,items=[];
+ lines.forEach((ln,i)=>{if(Math.abs(th)<.01){items.push({t:ln,x:o.align==='center'?(BW-W[i])/2:o.align==='right'?BW-W[i]:0,y:i*lh,r:0,s:1})}
+  else{const R=W[i]/th;let s=-W[i]/2;const xc=BW/2,yc=i*lh;if(hasLS)mg.letterSpacing='0px';for(const ch of ln){const cw=mg.measureText(ch).width,w=cw+LS,sm=s+w/2,phi=sm/R;items.push({t:ch,x:xc+R*Math.sin(phi),y:yc+R*(1-Math.cos(phi)),r:phi,s:0,w:cw});s+=w}}});
+ let x0=0,y0=0,x1=BW,y1=BH;for(const it of items){if(!it.s){const r=size*.95;x0=Math.min(x0,it.x-r);x1=Math.max(x1,it.x+r);y0=Math.min(y0,it.y-r);y1=Math.max(y1,it.y+r*1.4)}}
+ const pad=Math.ceil(e(o.outline)+e(o.o2)+(o.shadow?e(o.shd)+e(o.shb)*2:0)+e(o.glow)*2.2+e(o.depth)+size*.12+(o.box?e(o.boxp):0)+4);
+ const ox=pad-x0,oy=pad-y0,cw=Math.ceil(x1-x0+2*pad),ch=Math.ceil(y1-y0+2*pad);if(cw*ch>40e6)throw new Error('Der Text ist zu groß für diese Effekte – bitte Größe oder Tiefe verkleinern');
+ const c=mk(cw,ch),g=cx(c);const setup=x=>{x.translate(ox,oy);x.textBaseline='top';x.lineJoin='round';x.miterLimit=2;x.font=fs;if(hasLS)x.letterSpacing=LS+'px'};setup(g);
+ const draw1=(x,mode,it)=>{const f=mode==='fill'?'fillText':'strokeText';if(it.s){if(hasLS||!LS)x[f](it.t,it.x,it.y);else{let px=it.x;for(const chh of it.t){x[f](chh,px,it.y);px+=x.measureText(chh).width+LS}}}else{x.save();x.translate(it.x,it.y);x.rotate(it.r);x[f](it.t,-it.w/2,0);x.restore()}};
+ const pass=(x,mode)=>{for(const it of items)draw1(x,mode,it)};const olw=e(o.outline)+e(o.o2);const strokeAll=(x,w,col)=>{x.lineWidth=w*2;x.strokeStyle=col;pass(x,'stroke')};
+ /* Hintergrundfläche */
+ if(o.box){const bp=e(o.boxp),bx=Math.abs(th)<.01?0:x0+size*.05,bw=Math.abs(th)<.01?BW:x1-x0-size*.1,by=Math.abs(th)<.01?0:y0+size*.05,bh=Math.abs(th)<.01?BH:y1-y0-size*.1;g.fillStyle=o.boxc;txRR(g,bx-bp,by-bp,bw+2*bp,bh+2*bp,e(o.boxr));g.fill()}
+ /* Tiefe / lange Schatten */
+ if(o.depth>0){const D=Math.max(1,Math.round(e(o.depth))),a=(o.dang||0)*Math.PI/180,dx=Math.cos(a),dy=Math.sin(a),stp=Math.max(1,D/220);
+  for(let n=D;n>=1;n-=stp){const f=n/D;let col=o.c3,al=1;if(o.dst==='ext')col=txMix(o.c3,'#000000',.45*f);else if(o.dst==='fade')al=Math.max(0,.85*(1-f));
+   g.save();g.globalAlpha=al;g.translate(dx*n,dy*n);g.fillStyle=col;pass(g,'fill');if(olw>0){g.lineWidth=olw*2;g.strokeStyle=col;pass(g,'stroke')}g.restore()}}
+ /* Schatten und Leuchten: Umriss außerhalb zeichnen, nur der Schatten landet im Bild */
+ const OFF=cw+60,cast=(col,dx,dy,blur,n)=>{for(let i=0;i<n;i++){g.save();g.shadowColor=col;g.shadowBlur=blur;g.shadowOffsetX=dx+OFF;g.shadowOffsetY=dy;g.translate(-OFF,0);g.fillStyle='#000';g.strokeStyle='#000';if(o.fill!=='none')pass(g,'fill');if(olw>0||o.fill==='none'){g.lineWidth=Math.max(olw,0)*2;if(g.lineWidth>0)pass(g,'stroke')}g.restore()}};
+ if(o.glow>0)cast(o.glc,0,0,e(o.glow)*2,Math.max(1,o.gls|0));
+ if(o.shadow){const a=(o.sha||0)*Math.PI/180;cast(txRgba(o.shc,Math.max(0,Math.min(1,(o.shop==null?60:o.shop)/100))),Math.cos(a)*e(o.shd),Math.sin(a)*e(o.shd),e(o.shb)*2,1)}
+ /* Konturen (außen) */
+ if(o.o2>0)strokeAll(g,e(o.outline)+e(o.o2),o.oc2);if(o.outline>0&&o.opos!=='mid')strokeAll(g,e(o.outline),o.oc);
+ /* Füllung */
+ if(o.fill!=='none'){const a=(o.fang||0)*Math.PI/180,mx=BW/2,my=BH/2,L=(Math.abs(Math.cos(a))*BW+Math.abs(Math.sin(a))*BH)||1;
+  const lg=st=>{const gr=g.createLinearGradient(mx-Math.cos(a)*L/2,my-Math.sin(a)*L/2,mx+Math.cos(a)*L/2,my+Math.sin(a)*L/2);st.forEach(([p,col])=>gr.addColorStop(p,col));return gr};
+  let fsty=o.c1;const t=o.fill;
+  if(t==='grad')fsty=lg([[0,o.c1],[1,o.c2]]);else if(TX_GRADS[t])fsty=lg(TX_GRADS[t]);
+  else if(t==='stripes'||t==='dots'||t==='check'){const sz=Math.max(3,Math.round(e(o.fsc))),pc=mk(sz*2,sz*2),pg=cx(pc);pg.fillStyle=t==='stripes'?o.c1:o.c2;pg.fillRect(0,0,sz*2,sz*2);pg.fillStyle=t==='stripes'?o.c2:o.c1;
+   if(t==='stripes')pg.fillRect(0,sz,sz*2,sz);else if(t==='dots'){pg.beginPath();pg.arc(sz,sz,sz*.55,0,7);pg.fill()}else{pg.fillRect(0,0,sz,sz);pg.fillRect(sz,sz,sz,sz)}
+   fsty=g.createPattern(pc,'repeat');try{if(t==='stripes')fsty.setTransform(new DOMMatrix().rotate((o.fang||90)-90))}catch(x){}}
+  g.fillStyle=fsty;pass(g,'fill')}
+ if(o.outline>0&&o.opos==='mid')strokeAll(g,e(o.outline),o.oc);
+ /* Relief und Glanz */
+ const mask=()=>{const mm=mk(cw,ch),q=cx(mm);setup(q);q.fillStyle='#fff';pass(q,'fill');return mm};
+ if(o.bevel>0&&o.fill!=='none'){const M=mask(),d=Math.max(1,Math.round(size*.02*(o.bevel/50)));
+  const rim=(sx,sy,col,al)=>{const r=mk(cw,ch),rg=cx(r);rg.drawImage(M,0,0);rg.globalCompositeOperation='destination-out';rg.drawImage(M,sx,sy);rg.globalCompositeOperation='source-in';rg.fillStyle=col;rg.fillRect(0,0,cw,ch);
+   const t2=mk(cw,ch),tg=cx(t2);try{tg.filter='blur('+Math.max(.4,d*.35)+'px)'}catch(x){}tg.drawImage(r,0,0);tg.filter='none';tg.globalCompositeOperation='destination-in';tg.drawImage(M,0,0);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=al;g.drawImage(t2,0,0);g.restore()};
+  rim(d,d,'#ffffff',Math.min(1,.15+.85*o.bevel/100));rim(-d,-d,'#000000',.65*o.bevel/100)}
+ if(o.gloss>0&&o.fill!=='none'){const M=mask(),r=mk(cw,ch),rg=cx(r);for(let i=0;i<lines.length;i++){const yy=oy+i*lh,gr=rg.createLinearGradient(0,yy,0,yy+lh*.62);gr.addColorStop(0,'rgba(255,255,255,'+(.75*o.gloss/100)+')');gr.addColorStop(1,'rgba(255,255,255,0)');rg.fillStyle=gr;rg.fillRect(0,yy,cw,lh*.62)}
+  rg.globalCompositeOperation='destination-in';rg.drawImage(M,0,0);g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(r,0,0);g.restore()}
+ /* Unterstreichen / Durchstreichen */
+ if((o.ul||o.st)&&Math.abs(th)<.01){g.fillStyle=o.fill==='solid'||o.fill==='none'?o.c1:txMix(o.c1,o.c2,.5);const tk=Math.max(1,size*.06);items.forEach((it,i)=>{const w=W[i];if(o.ul)g.fillRect(it.x,it.y+size*1.02,w,tk);if(o.st)g.fillRect(it.x,it.y+size*.56,w,tk)})}
+ return{c,ox,oy}}
+/* Stile: Werte in Bruchteilen der Schriftgröße s */
+const TX_PRESETS=[
+ ['Einfach',s=>({})],
+ ['Kontur',s=>({outline:Math.round(s*.06),oc:'#ffffff'})],
+ ['Schatten',s=>({shadow:true,shd:Math.round(s*.06),shb:Math.round(s*.07),shop:60,sha:45})],
+ ['Aufkleber',s=>({outline:Math.round(s*.08),oc:'#ffffff',o2:Math.round(s*.025),oc2:'#c9ccd2',shadow:true,shd:Math.round(s*.03),shb:Math.round(s*.05),shop:50})],
+ ['Neon',s=>({c1:'#ffffff',outline:Math.round(s*.025),oc:'#ff2bd6',opos:'mid',glow:Math.round(s*.2),glc:'#ff2bd6',gls:3})],
+ ['Neon blau',s=>({c1:'#ffffff',outline:Math.round(s*.025),oc:'#22d3ff',opos:'mid',glow:Math.round(s*.2),glc:'#22d3ff',gls:3})],
+ ['Gold',s=>({fill:'gold',outline:Math.round(s*.02),oc:'#5c3d00',opos:'mid',bevel:60,gloss:30,shadow:true,shd:Math.round(s*.04),shb:Math.round(s*.05)})],
+ ['Chrom',s=>({fill:'chrome',outline:Math.round(s*.02),oc:'#1b2430',opos:'mid',bevel:40,gloss:25,shadow:true,shd:Math.round(s*.04),shb:Math.round(s*.05)})],
+ ['Comic',s=>({c1:'#ffd400',outline:Math.round(s*.07),oc:'#111111',depth:Math.round(s*.07),dang:45,dst:'long',c3:'#111111'})],
+ ['Retro 3D',s=>({c1:'#ff5e5b',outline:Math.round(s*.02),oc:'#ffffff',depth:Math.round(s*.12),dang:60,dst:'ext',c3:'#7a1fa2'})],
+ ['Lange Schatten',s=>({c1:'#ffffff',depth:Math.round(s*.9),dang:45,dst:'fade',c3:'#1f2d3d'})],
+ ['Regenbogen',s=>({fill:'rainbow',fang:0,outline:Math.round(s*.03),oc:'#000000'})],
+ ['Feuer',s=>({fill:'fire',glow:Math.round(s*.12),glc:'#ff6a00',gls:2})],
+ ['Eis',s=>({fill:'ice',outline:Math.round(s*.02),oc:'#ffffff',opos:'mid',glow:Math.round(s*.1),glc:'#7fd6ff',gloss:40})],
+ ['Prägung',s=>({c1:'#d5d5d5',bevel:85,shadow:true,shd:Math.round(s*.03),shb:Math.round(s*.04),shop:45})],
+ ['Hohl',s=>({fill:'none',outline:Math.round(s*.04),oc:'#000000',opos:'mid'})],
+ ['Pop-Art',s=>({fill:'dots',c1:'#ff3b30',c2:'#ffe14d',fsc:Math.max(5,Math.round(s*.12)),outline:Math.round(s*.05),oc:'#000000',depth:Math.round(s*.06),dang:45,dst:'long',c3:'#000000'})],
+ ['Streifen',s=>({fill:'stripes',c1:'#ffffff',c2:'#e11d48',fsc:Math.max(4,Math.round(s*.1)),fang:45,outline:Math.round(s*.03),oc:'#111111'})],
+ ['Schild',s=>({c1:'#111111',box:true,boxc:'#ffeb3b',boxp:Math.round(s*.25),boxr:Math.round(s*.2)})],
+ ['Bogen',s=>({curve:140,outline:Math.round(s*.04),oc:'#ffffff',shadow:true,shd:Math.round(s*.04),shb:Math.round(s*.05)})]];
+function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[k];o.c1=hexOf(S.fg);if(!o._oc){o.oc=hexOf(S.bg);o._oc=1}fontsExtra();
+ const ta=H('textarea',{rows:2,style:'width:100%;font-size:18px',placeholder:'Dein Text…'});
+ const bgs=['checker','#ffffff','#1e1f24','#8a8f98'];let bgi=0;
+ const prev=H('canvas',{style:'max-width:100%;display:block;margin:0 auto;cursor:pointer',title:'Antippen: Hintergrund der Vorschau wechseln'});const pbox=H('div',{style:'border-radius:10px;padding:8px;overflow:auto;max-height:190px;text-align:center;background-color:#ddd;background-image:repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%);background-size:16px 16px'},prev);const pnote=H('div',{style:'font-size:11.5px;color:var(--dim);text-align:center'});
+ const setBg=()=>{const b=bgs[bgi];pbox.style.backgroundImage=b==='checker'?'repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%)':'none';pbox.style.backgroundColor=b==='checker'?'#ddd':b};prev.onclick=()=>{bgi=(bgi+1)%bgs.length;setBg()};
+ let tmr=null,seq=0;const rp=()=>{clearTimeout(tmr);tmr=setTimeout(render,35)};
+ const render=()=>{const my=++seq;try{const kp=Math.max(.2,Math.min(5,64/Math.max(6,o.size)));const r=txtRender(o,ta.value||'Vorschau',kp);if(my!==seq)return;prev.width=r.c.width;prev.height=r.c.height;cx(prev).drawImage(r.c,0,0);pnote.textContent=o.size>64?'Vorschau verkleinert – eingefügt wird in '+o.size+' px':''}catch(e){pnote.textContent=e.message}};
+ ta.addEventListener('input',()=>{rp();if(showTxt)listRender()});
+ /* ---- Schriftliste (Pfeiltasten) ---- */
+ let q='',showTxt=false,shown=[];const search=H('input',{type:'text',placeholder:'Schrift suchen …',style:'flex:1;min-width:120px',oninput:e=>{q=e.target.value.trim().toLowerCase();listRender()}});
+ const list=H('div',{id:'txtFontList',tabindex:0,style:'height:178px;overflow:auto;position:relative;border:1px solid var(--line);border-radius:9px;background:var(--panel2);outline-offset:2px'});
+ const fidx=()=>FONTS.findIndex(f=>f[0]===o.font);
+ const mark=sc=>{const cur=fidx();[...list.children].forEach(el=>{const on=+el.dataset.i===cur;el.style.background=on?'var(--acc,#4f8cff)':'';el.style.color=on?'#fff':'';if(on&&sc){const t=el.offsetTop,b=t+el.offsetHeight;if(t<list.scrollTop)list.scrollTop=t;else if(b>list.scrollTop+list.clientHeight)list.scrollTop=b-list.clientHeight}})};
+ const pick=i=>{o.font=FONTS[i][0];mark(true);fcount.textContent=(shown.indexOf(i)+1)+' / '+shown.length;rp()};
+ const stepF=d=>{if(!shown.length)return;let c=shown.indexOf(fidx());c=c<0?(d>0?0:shown.length-1):Math.max(0,Math.min(shown.length-1,c+d));pick(shown[c])};
+ const listRender=()=>{list.innerHTML='';shown=[];const sample=(ta.value.split('\n')[0]||'').slice(0,28)||'Beispieltext';FONTS.forEach(([v,n],i)=>{if(q&&!n.toLowerCase().includes(q))return;shown.push(i);list.append(H('div',{'data-i':i,title:n,style:'padding:6px 10px;font-size:20px;line-height:1.25;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'+v+';font-weight:'+(o.bold?'bold':'normal')+';font-style:'+(o.italic?'italic':'normal'),onclick:()=>{pick(i);list.focus()}},showTxt?sample:n))});mark(true);fcount.textContent=(shown.indexOf(fidx())+1)+' / '+shown.length};
+ const fcount=H('span',{style:'font-size:12px;color:var(--dim);min-width:48px;text-align:right'});
+ const onKey=e=>{if(!list.isConnected||!$('#modalWrap').classList.contains('show')){document.removeEventListener('keydown',onKey,true);return}const ae=document.activeElement,tag=ae&&ae.tagName,inField=tag==='TEXTAREA'||tag==='INPUT'||tag==='SELECT',inList=ae===list||ae===search,mod=e.ctrlKey||e.altKey||e.metaKey,k=e.key;
+  if(k==='ArrowDown'||k==='ArrowUp'){if(inList||mod||!inField){e.preventDefault();e.stopPropagation();stepF(k==='ArrowDown'?1:-1)}}
+  else if(inList&&(k==='PageDown'||k==='PageUp')){e.preventDefault();stepF(k==='PageDown'?8:-8)}
+  else if(inList&&(k==='Home'||k==='End')){e.preventDefault();if(shown.length)pick(shown[k==='Home'?0:shown.length-1])}};
+ document.addEventListener('keydown',onKey,true);
+ const fontBox=H('div',{style:'display:flex;flex-direction:column;gap:6px'},H('div',{class:'fr',style:'gap:6px'},H('label',{},'Schrift'),search,H('button',{title:'Vorherige Schrift (↑)',onclick:()=>stepF(-1),style:'min-width:38px'},'▲'),H('button',{title:'Nächste Schrift (↓)',onclick:()=>stepF(1),style:'min-width:38px'},'▼'),fcount),list,
+  H('div',{class:'fr',style:'justify-content:space-between;flex-wrap:wrap;gap:6px'},H('div',{style:'font-size:11.5px;color:var(--dim)'},'Mit den Pfeiltasten ↑ ↓ durch die Schriften gehen (Liste anklicken; im Textfeld Strg + ↑/↓). Bild↑/Bild↓ springt, Pos1/Ende zum Anfang/Ende.'),chk('Eigenen Text in der Liste zeigen',{get v(){return showTxt},set v(x){showTxt=x}},'v',()=>listRender())));
+ /* ---- Stile ---- */
+ const chips=H('div',{style:'display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px'});
+ const applyPreset=fn=>{const c1=o.c1,keep={font:o.font,size:o.size,bold:o.bold,italic:o.italic,align:o.align};Object.assign(o,TXB,{c1});Object.assign(o,fn(o.size));Object.assign(o,keep);build();rp()};
+ TX_PRESETS.forEach(([n,fn],i)=>{const cv=H('canvas',{width:88,height:46,style:'width:88px;height:46px;border-radius:6px;background:#d8d8d8'});chips.append(H('button',{style:'flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px;min-height:0',title:n,onclick:()=>applyPreset(fn)},cv,H('span',{style:'font-size:11.5px'},n)));
+  setTimeout(()=>{try{if(!document.body.contains(cv))return;const oo=Object.assign({},o,TXB,{c1:o.c1,size:26,font:o.font,bold:o.bold,italic:o.italic,align:'left'},fn(26));const r=txtRender(oo,'Abc',1);const s=Math.min(1,84/r.c.width,42/r.c.height);cx(cv).drawImage(r.c,(88-r.c.width*s)/2,(46-r.c.height*s)/2,r.c.width*s,r.c.height*s)}catch(x){}},40+i*25)});
+ /* ---- Einstellungen ---- */
+ const nr=(l,k,mn,mx,st,fm)=>numRow(l,o,k,mn,mx,st||1,rp,fm);
+ const col=(l,k)=>H('div',{class:'fr'},H('label',{},l),H('input',{type:'color',value:o[k],oninput:e=>{o[k]=e.target.value;rp()},style:'width:56px;height:34px;padding:0;border:none;background:none'}));
+ const sl=(l,k,opts)=>H('div',{class:'fr'},H('label',{},l),selEl(o[k],[{o:opts}],v=>{o[k]=v;rp()}));
+ const ck=(l,k)=>H('div',{class:'fr'},chk(l,o,k,rp));
+ const sec=(t,open,...ch)=>{const d=H('details',{style:'border:1px solid var(--line);border-radius:9px;padding:6px 10px'},H('summary',{style:'cursor:pointer;font-weight:600;padding:4px 0'},t),H('div',{style:'display:flex;flex-direction:column;gap:6px;padding:6px 0'},...ch));if(open)d.open=true;return d};
+ const ctl=H('div',{style:'display:flex;flex-direction:column;gap:8px'});
+ const build=()=>{const wasOpen=[...ctl.querySelectorAll('details')].map(d=>d.open);ctl.innerHTML='';
+  const fills=[['solid','Einfarbig'],['grad','Verlauf (2 Farben)'],['rainbow','Regenbogen'],['gold','Gold'],['chrome','Chrom'],['fire','Feuer'],['ice','Eis'],['stripes','Streifen'],['dots','Punkte'],['check','Karo'],['none','Keine (hohl)']];
+  const f=o.fill,needC2=f==='grad'||f==='stripes'||f==='dots'||f==='check',needAng=f==='grad'||f==='stripes'||TX_GRADS[f];
+  const secs=[
+   sec('Schrift & Form',true,H('div',{class:'fr'},chk('Fett',o,'bold',()=>{listRender();rp()}),chk('Kursiv',o,'italic',()=>{listRender();rp()})),nr('Größe px','size',6,1200),H('div',{class:'fr'},H('label',{},'Ausrichtung'),tgl([['left','Links'],['center','Mitte'],['right','Rechts']],o,'align',rp)),nr('Buchstabenabstand %','ls',-20,100),nr('Zeilenabstand','lh',.6,3,.05,v=>(+v).toFixed(2)),nr('Bogen °  (− = Mulde)','curve',-300,300),sl('Schreibweise','cas',[['none','Wie getippt'],['up','GROSSBUCHSTABEN'],['low','kleinbuchstaben']]),H('div',{class:'fr'},chk('Unterstrichen',o,'ul',rp),chk('Durchgestrichen',o,'st',rp))),
+   sec('Füllung',true,sl('Art','fill',fills),...(f==='none'?[]:[col(needC2?'Farbe 1':'Farbe','c1')]),...(needC2&&f!=='none'?[col('Farbe 2','c2')]:[]),...(needAng?[nr('Richtung °','fang',0,359)]:[]),...(f==='stripes'||f==='dots'||f==='check'?[nr('Muster-Größe px','fsc',3,200),...(f==='stripes'?[nr('Richtung °','fang',0,359)]:[])]:[])),
+   sec('Kontur',false,nr('Breite px','outline',0,120),col('Farbe','oc'),sl('Lage','opos',[['out','Außen'],['mid','Mittig (über der Füllung)']]),nr('2. Kontur (außen) px','o2',0,120),col('Farbe 2. Kontur','oc2')),
+   sec('Schatten',false,ck('Schatten an','shadow'),nr('Abstand px','shd',0,200),nr('Weichheit px','shb',0,150),nr('Richtung °','sha',0,359),nr('Deckkraft %','shop',0,100),col('Farbe','shc')),
+   sec('Leuchten',false,nr('Größe px','glow',0,200),nr('Stärke (1–4)','gls',1,4),col('Farbe','glc')),
+   sec('3D / Tiefe / Lange Schatten',false,nr('Tiefe px','depth',0,600),sl('Art','dst',[['ext','3D-Block (nach hinten dunkler)'],['long','Lange Schatten (einfarbig)'],['fade','Lange Schatten (verlaufen aus)']]),nr('Richtung °','dang',0,359),col('Farbe','c3')),
+   sec('Relief & Glanz',false,nr('Relief (Prägung) %','bevel',0,100),nr('Glanz %','gloss',0,100)),
+   sec('Hintergrundfläche (Schild)',false,ck('Fläche hinter dem Text','box'),col('Farbe','boxc'),nr('Rand px','boxp',0,300),nr('Rundung px','boxr',0,300))];
+  secs.forEach((d,i)=>{if(wasOpen[i]!==undefined)d.open=wasOpen[i];ctl.append(d)})};
+ modal('Text einfügen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(600px,86vw)'},ta,pbox,pnote,fontBox,H('div',{style:'font-weight:600'},'Stile'),chips,ctl)],
+  [['Abbrechen'],['Einfügen',()=>{const txt=ta.value;if(!txt.trim())return false;let r;try{r=txtRender(o,txt,1)}catch(e){toast(e.message,4000);return false}
+   const l=addLayer('Text: '+txt.slice(0,16));l.x.drawImage(r.c,Math.round(p.x-r.ox),Math.round(p.y-r.oy));thumbs();dirty();setTool('move');tfStart()},'pri']]);
+ setBg();build();listRender();render();setTimeout(()=>ta.focus(),100)}
+try{MANUAL.push(['Text: Schriften und Effekte',`<p>Werkzeug <b>Text (T)</b> – tippe aufs Bild, schreibe den Text und wähle Schrift und Stil.</p><p><b>Schriften durchblättern:</b> Klick in die Schriftliste, dann mit den Pfeiltasten <b>↑ ↓</b> eine Schrift nach der anderen ansehen – die Vorschau oben ändert sich sofort. Im Textfeld geht es mit <b>Strg + ↑/↓</b>. Bild↑/Bild↓ springt, Pos1/Ende zum Anfang/Ende. Auf dem Pad die Knöpfe ▲ ▼. Die Suche filtert die Liste. Eigene Schriften lädst du unter Extras → Schriften (Systemschriften am PC ebenfalls).</p><p><b>Stile:</b> ein Fingertipp setzt fertige Looks wie Neon, Gold, Chrom, Comic, Retro 3D, Aufkleber, Feuer, Eis, Prägung oder Bogen. Danach kannst du alles weiter anpassen.</p><p><b>Effekte:</b> Füllung (Verlauf, Regenbogen, Gold, Chrom, Muster), doppelte Kontur, Schatten, Leuchten, 3D-Tiefe und lange Schatten, Relief und Glanz, Bogen-Text, Buchstaben- und Zeilenabstand, Groß-/Kleinschreibung, Unter-/Durchstreichen und eine Hintergrundfläche (Schild). Ein Tipp auf die Vorschau wechselt deren Hintergrund.</p>`])}catch(e){}
 
 </script>
 </body>

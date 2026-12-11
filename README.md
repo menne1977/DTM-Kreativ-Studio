@@ -36,3 +36,8 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 
 ## Windows und Mac
 `desktop/` ist eine Electron-Hülle um dieselbe Web-App (`.github/workflows/desktop.yml`). Die Installer (Windows `.exe`, Mac `.dmg`) liegen unter Releases als „Desktop v1.0.N“. Die KI-Vergrößerung gibt es nur in der Android-App.
+
+## Neu: ICC-Vorschau, Ebenen trennen, Text-Effekte
+- **ICC-Manager:** viele Profile gleichzeitig laden (Auswahl, Ordner, Drag and Drop), je Profil Vorschau „Original / So gedruckt“, große Vorher/Nachher-Ansicht, Softproof-Schalter im Druck-Studio.
+- **Ebenen:** zusammengefügte Ebenen merken ihre Teile (⛓) und lassen sich wieder trennen (Ebene-Menü); bleibt in Projekt, Sitzung und Export erhalten.
+- **Text:** 20 Stile, Füllungen (Verlauf, Regenbogen, Gold, Chrom, Muster), Kontur, Schatten, Leuchten, 3D und lange Schatten, Relief, Glanz, Bogen, Schild; Schriftliste mit Pfeiltasten ↑ ↓.

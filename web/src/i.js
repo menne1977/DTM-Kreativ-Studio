@@ -128,7 +128,7 @@ async function produce(o,prev){
  if(o.sharp>0&&lay.tw*lay.th<=40e6){const g=cx(d),id=g.getImageData(0,0,d.width,d.height);FILTERS.sharp.f(id.data,d.width,d.height,{a:o.sharp,r:Math.max(1,Math.round(lay.tw/Math.max(600,src.width)))});g.putImageData(id,0,0)}
  postPx(d,o);
  let dPre=null;
- if(o.rip){if(P.icc&&P.icc.name){try{const dP=await iccGet(P.icc.name);const key=P.icc.name+'|'+P.icc.intent;if(!produce._x||produce._k!==key){produce._x=iccBuild({src:null,dst:dP,intent:+P.icc.intent||0,proof:false});produce._k=key}iccApplyCanvas(d,produce._x)}catch(e){if(!prev)toast('ICC-Profil: '+e.message,4000)}}corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P)}
+ if(o.rip){if(P.icc&&P.icc.name){try{const dP=await iccGet(P.icc.name);const key=P.icc.name+'|'+P.icc.intent;if(!produce._x||produce._k!==key){produce._x=iccBuild({src:null,dst:dP,intent:+P.icc.intent||0,proof:false});produce._k=key}iccApplyCanvas(d,produce._x)}catch(e){if(!prev)toast('ICC-Profil: '+e.message,4000)}}corrApply(d,P.corr);if(P.sep&&!prev&&!inkIsId(P))dPre=cloneC(d);else if(P.sep&&!prev)dPre=cloneC(d);inkApply(d,P);if(prev&&P.icc&&P.icc.name&&P.icc.soft){try{const dP=await iccGet(P.icc.name);if(dP&&dP.cs==='RGB'){const key=P.icc.name+'|'+(P.icc.intent||0);if(!produce._xs||produce._ks!==key){produce._xs=iccBuild({src:dP,dst:null,intent:+P.icc.intent||0,proof:false});produce._ks=key}iccApplyCanvas(d,produce._xs)}}catch(e){}}}
  let wm=null;if(o.white&&o.mode==='dtf')wm=whiteMask(d,P.white,lay.dpi,o.cut>0);
  let c=composeSheet(d,lay,o.bgW?'#fff':null,o.marks),white=wm?composeSheet(wm,lay,'#fff',false):null;
  let channels=null;
