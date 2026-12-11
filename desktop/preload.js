@@ -11,6 +11,14 @@ contextBridge.exposeInMainWorld('dtmDesktop', {
   usbRead: (max, timeout) => ipcRenderer.invoke('dtm:usbRead', { max, timeout }),
   usbClose: () => ipcRenderer.invoke('dtm:usbClose'),
   uiZoom: (mode) => ipcRenderer.invoke('dtm:uiZoom', mode),
+  pad: {
+    start: () => ipcRenderer.invoke('dtm:padStart'),
+    stop: () => ipcRenderer.invoke('dtm:padStop'),
+    info: () => ipcRenderer.invoke('dtm:padInfo'),
+    send: (o) => ipcRenderer.invoke('dtm:padSend', o),
+    frame: (head, data) => ipcRenderer.invoke('dtm:padFrame', head, data),
+    onEvent: (cb) => { ipcRenderer.removeAllListeners('dtm:padEvt'); ipcRenderer.on('dtm:padEvt', (e, d) => cb(d)); }
+  },
   ai: {
     status: () => ipcRenderer.invoke('dtm:aiStatus'),
     download: (name) => ipcRenderer.invoke('dtm:aiDownload', name),

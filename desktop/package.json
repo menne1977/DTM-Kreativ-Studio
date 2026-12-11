@@ -26,6 +26,7 @@
       "main.js",
       "preload.js",
       "ai.js",
+      "pad.js",
       "icon.png",
       "app/**/*"
     ],

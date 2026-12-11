@@ -172,6 +172,7 @@ ipcMain.handle('dtm:usbClose', () => { usbCloseAll(); return true; });
 
 // Offline-KI
 try { require('./ai').register(); } catch (e) { console.error('KI', e); }
+try { require('./pad').register(); } catch (e) { console.error('Pad', e); }
 
 app.on('web-contents-created', (e, wc) => { wc.on('will-prevent-unload', ev => ev.preventDefault()); });
 

@@ -73,6 +73,8 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        // Zeichentablett-Modus: Verbindung zum PC im eigenen WLAN (ws://)
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setDatabaseEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
@@ -377,6 +379,26 @@ public class MainActivity extends Activity {
     private EpsonLink ep() { if (epson == null) epson = new EpsonLink(MainActivity.this); return epson; }
 
     class Bridge {
+        @JavascriptInterface public String localIp() {
+            try {
+                String best = "";
+                for (java.net.NetworkInterface ni : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                    if (!ni.isUp() || ni.isLoopback()) continue;
+                    for (java.net.InetAddress a : java.util.Collections.list(ni.getInetAddresses())) {
+                        if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                            String ip = a.getHostAddress();
+                            String n = ni.getName();
+                            if (n.startsWith("wlan") || n.startsWith("rndis") || n.startsWith("ap") || n.startsWith("swlan")) return ip;
+                            if (best.isEmpty()) best = ip;
+                        }
+                    }
+                }
+                return best;
+            } catch (Exception e) { return ""; }
+        }
+        @JavascriptInterface public void keepScreenOn(final boolean on) {
+            runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+        }
         @JavascriptInterface public String epUdp(String host, int port, String b64, int timeout, boolean bc) { return ep().udp(host, port, b64, timeout, bc); }
         @JavascriptInterface public String epUsbList() { return ep().usbList(); }
         @JavascriptInterface public String epUsbOpen(String id, int idx) { return ep().usbOpen(id, idx); }
