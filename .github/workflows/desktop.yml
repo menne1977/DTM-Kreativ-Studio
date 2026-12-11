@@ -3,7 +3,7 @@ name: Desktop bauen (Windows und Mac)
 on:
   push:
     branches: [ main ]
-    paths: [ 'web/**', 'desktop/**', '.github/workflows/desktop.yml' ]
+    paths: [ 'web/**', 'desktop/**', 'app/src/main/assets/models/**', '.github/workflows/desktop.yml' ]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,8 @@ jobs:
           sh web/build.sh
           mkdir -p desktop/app
           cp "web/DTM Kreativ-Studio.html" desktop/app/index.html
+          mkdir -p desktop/models
+          cp app/src/main/assets/models/*.onnx desktop/models/
 
       - name: Abhängigkeiten installieren
         working-directory: desktop

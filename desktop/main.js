@@ -170,6 +170,9 @@ ipcMain.handle('dtm:usbRead', (e, { max, timeout }) => new Promise(res => {
 }));
 ipcMain.handle('dtm:usbClose', () => { usbCloseAll(); return true; });
 
+// Offline-KI
+try { require('./ai').register(); } catch (e) { console.error('KI', e); }
+
 app.on('web-contents-created', (e, wc) => { wc.on('will-prevent-unload', ev => ev.preventDefault()); });
 
 app.whenReady().then(() => {

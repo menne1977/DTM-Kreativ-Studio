@@ -21,6 +21,7 @@ Unter **Releases** die neueste `DTM-Kreativ-Studio-v1.0.x.apk` herunterladen und
 - Intelligenter Radierer / Intelligentes Löschen (Inpainting), Kurven, Tonwerte mit Histogramm, HSL je Farbe, Farbbalance, Klarheit, Dunst entfernen
 - 20 weitere Effekte: Halbton-Raster (CMYK), Dithering, Linienraster, Verzerrungen, Bewegungs-/Zoom-Unschärfe, Tilt-Shift, Glitch, Comic …
 - Plug-ins (JavaScript) laden und per KI erstellen, ICC-Farbprofile (RGB/CMYK, Softproof, Druckerprofil im Druck-Studio)
+- Offline-KI auf Windows und Mac (ohne Internet): Objekt entfernen (LaMa), Hintergrund entfernen (IS-Net), Hochskalieren (Real-ESRGAN), Bild erzeugen (SD-Turbo) – Grafikkarte per DirectML, sonst Prozessor; Modelle werden einmal geladen
 - Epson-Wartung: Resttintenzähler per WLAN/USB lesen und zurücksetzen (Modelldaten: epson_print_conf, EUPL-1.2)
 - Windows/Mac: Oberfläche skaliert wie auf dem Pad; eigene Bildgrößen auf dem Startbildschirm
 - Eigene Schriften (TTF/OTF/WOFF/WOFF2), Farbpalette mit Schattierungen, Harmonien und Verlauf-Bibliothek, Anleitung im Hilfe-Menü

@@ -25,6 +25,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "ai.js",
       "icon.png",
       "app/**/*"
     ],
@@ -43,7 +44,12 @@
           ]
         }
       ],
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/**/darwin/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/**",
+        "!node_modules/onnxruntime-node/bin/**/win32/arm64/**"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -68,17 +74,32 @@
       "category": "public.app-category.graphics-design",
       "icon": "icon.png",
       "identity": null,
-      "artifactName": "DTM-Kreativ-Studio-${version}-mac-${arch}.${ext}"
+      "artifactName": "DTM-Kreativ-Studio-${version}-mac-${arch}.${ext}",
+      "files": [
+        "!node_modules/onnxruntime-node/bin/**/win32/**",
+        "!node_modules/onnxruntime-node/bin/**/linux/**"
+      ]
     },
     "dmg": {
       "title": "DTM Kreativ-Studio"
     },
     "asarUnpack": [
-      "node_modules/usb/**"
+      "node_modules/usb/**",
+      "node_modules/onnxruntime-node/**"
     ],
-    "npmRebuild": false
+    "npmRebuild": false,
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models",
+        "filter": [
+          "*.onnx"
+        ]
+      }
+    ]
   },
   "dependencies": {
-    "usb": "^2.14.0"
+    "usb": "^2.14.0",
+    "onnxruntime-node": "^1.20.1"
   }
 }

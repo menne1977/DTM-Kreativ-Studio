@@ -71,7 +71,7 @@ toolMove=function(p,e){if(act&&act.kind==='heal'){const l=_HD.pts[_HD.pts.length
 toolUp=function(p,e){if(act&&act.kind==='heal'){const mc=mk(S.w,S.h);cx(mc).drawImage(SC.x.canvas,0,0);strokeOn=false;SC.x.clearRect(0,0,S.w,S.h);_HD=null;dirty();const l=AL();
   busy('Objekt wird entfernt …',async()=>{
    if(S.sel){const g=cx(mc);g.globalCompositeOperation='destination-in';g.drawImage(S.sel.m,0,0)}
-   eraseMaskOn(l,mc)});return}return _tu(p,e)};
+   await eraseMaskOn(l,mc)});return}return _tu(p,e)};
 var _ea=endAct;endAct=function(){if(act&&act.kind==='heal'){act=null;return}_ea()};
 try{MENUS['Bearbeiten'].push('-',['Intelligentes Löschen (Auswahl füllen)',()=>smartEraseSel()])}catch(e){}
 try{KEYS.j='heal'}catch(e){}
