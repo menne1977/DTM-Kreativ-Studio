@@ -81,7 +81,7 @@ function printDlg(keep){if(!hasDoc())return;
   H('div',{class:'note'},MODEHELP[o.mode]),
   H('div',{class:'fr'},chk('Spiegeln',o,'mirror',refresh),chk('Tinten-Profil & Farbabgleich anwenden',o,'rip',refresh)),
   ...(o.mode==='sub'?[numRow('Farben kräftiger (%)',o,'sat',0,60,1,refresh),numRow('Heller (%)',o,'bri',0,30,1,refresh),H('div',{class:'fr'},chk('Weißer Hintergrund',o,'bgW',refresh),chk('Schnittmarken',o,'marks',refresh))]:[]),
-  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),
+  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh),chk('Passermarken in den Ecken',o,'marks',refresh)),
    H('h4',{},'Aufbau & Reihenfolge (wie im RIP)'),
    H('div',{class:'fr'},H('label',{},'Schichtfolge'),tgl([['cw','Farbe zuerst → Weiß darüber'],['wc','Weiß zuerst → Farbe darüber']],o,'stack',v=>{o.mirror=v==='cw';rerender()})),
    H('div',{class:'note'},o.stack==='wc'?'Weiß wird zuerst gedruckt, Farbe kommt darüber. Bild bleibt ungespiegelt (Betrachtung von der Druckseite, z. B. Klebe-/Direktfolie).':'Standard-DTF: Auf dem Film liegt die Farbe unten (wird beim Übertragen oben sichtbar), das Weiß wird danach darübergedruckt. Bild wird gespiegelt.'),
@@ -112,7 +112,7 @@ function printDlg(keep){if(!hasDoc())return;
   out.push(H('h4',{},'Farbabgleich'),H('div',{class:'note'},'Drucke den Testchart (Knopf unten), vergleiche mit dem Bildschirm und korrigiere hier, bis die Farben stimmen.'));
   const C=P.corr;out.push(numRow('Helligkeit',C,'bri',-50,50,1,rv),numRow('Kontrast',C,'con',-50,100,1,rv),numRow('Gamma (100 = neutral)',C,'gam',50,200,1,rv),numRow('Sättigung',C,'sat',-100,100,1,rv),numRow('Farbton drehen (°)',C,'hue',-180,180,1,rv),
    numRow('Rot-Anteil',C,'r',-50,50,1,rv),numRow('Grün-Anteil',C,'g',-50,50,1,rv),numRow('Blau-Anteil',C,'b',-50,50,1,rv),numRow('Schwarzpunkt',C,'bp',0,30,1,rv),numRow('Weißpunkt',C,'wp',0,30,1,rv));
-  out.push(H('h4',{},'Weiße Unterlage'));const W=P.white;out.push(numRow('Weiß-Dichte (%)',W,'dens',10,100,1,rv),numRow('Weiß verkleinern (px)',W,'choke',0,12,1,rv),numRow('Weiß vergrößern (px)',W,'spread',0,12,1,rv),numRow('Versatz Weiß seitlich (mm)',W,'dx',-5,5,0.05,rv),numRow('Versatz Weiß hoch/runter (mm)',W,'dy',-5,5,0.05,rv));
+  out.push(H('h4',{},'Weiße Unterlage'));const W=P.white;out.push(numRow('Weiß-Dichte (%)',W,'dens',10,100,1,rv),numRow('Weiß verkleinern (px)',W,'choke',0,12,1,rv),numRow('Weiß vergrößern (px)',W,'spread',0,12,1,rv),numRow('Versatz Weiß seitlich (mm)',W,'dx',-5,5,0.05,rv),numRow('Versatz Weiß hoch/runter (mm)',W,'dy',-5,5,0.05,rv));out.push(...whiteExtraUI(W,rv));
   out.push(H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{closeModal();makeTestChart()}},'Testchart als neues Dokument'),H('button',{onclick:()=>{const n=P.name;Object.assign(P,RIPDEF(),{name:n});ripSave();rerender()}},'Profil zurücksetzen')));return out};
  const TAB3=()=>{const P=ripCur(),out=[H('h4',{},'Drucker')];
   if(window.dtmDesktop&&window.dtmDesktop.getPrinters){const sl=H('select',{style:'min-width:240px',onchange:e=>{P.printer=e.target.value;ripSave()}},H('option',{value:''},'Lade Drucker …'));

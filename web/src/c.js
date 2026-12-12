@@ -70,7 +70,7 @@ function toolDown(p,e){
   case'mag':magicErase(p);act.kind='none';return;
   case'fill':doFill(p);act.kind='none';return;
   case'drop':{const c=sampleColor(p.x,p.y);if(c)setColor(c);act.kind='dropping';return}
-  case'text':act.kind='none';textDialog(p);return;
+  case'text':{act.kind='none';const tl=textLayerAt(p);if(tl){tfCommit();S.ai=S.layers.indexOf(tl);renderLayers();textDialog(p,tl)}else textDialog(p);return}
   case'shape':tfCommit();shapeDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
   case'grad':tfCommit();gradDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
  }

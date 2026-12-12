@@ -41,3 +41,11 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - **ICC-Manager:** viele Profile gleichzeitig laden (Auswahl, Ordner, Drag and Drop), je Profil Vorschau „Original / So gedruckt“, große Vorher/Nachher-Ansicht, Softproof-Schalter im Druck-Studio.
 - **Ebenen:** zusammengefügte Ebenen merken ihre Teile (⛓) und lassen sich wieder trennen (Ebene-Menü); bleibt in Projekt, Sitzung und Export erhalten.
 - **Text:** 20 Stile, Füllungen (Verlauf, Regenbogen, Gold, Chrom, Muster), Kontur, Schatten, Leuchten, 3D und lange Schatten, Relief, Glanz, Bogen, Schild; Schriftliste mit Pfeiltasten ↑ ↓.
+
+## Neu: Text bearbeitbar, Rechtsklick, Zuschneiden, Drucker auslesen
+- Text bleibt als Textebene bearbeitbar (Doppelklick, T-Knopf, Rechtsklick); Größe passt zur Bildgröße und sitzt mittig an der Tippstelle; Schriften bleiben dauerhaft gespeichert.
+- Rechtsklick-Menü (Bild und Ebenenliste), Strg+J / Strg+Umschalt+J, Ausschneiden in neue Ebene, Einfügen in Bildmitte.
+- Zuschneiden-Dialog (Seitenverhältnis, gerade ausrichten), Farbbereich auswählen, Körnung, Vignette, Pfeiltasten verschieben Ebenen; Zuschneiden/Größenänderung berücksichtigt gemerkte Ebenen (⛓).
+- Epson-Wartung liest zusätzlich Tintenstände, Seitenzähler, Status und weitere Werte aus.
+- DTF-RIP: Weiß-Aufbau (Silhouette, Sparsam, Nur Weiß aus Bild), Passermarken, Tintenverbrauch schätzen, Testbild.
+- Verläufe: 21 neue Vorlagen (Metallic, Hologramm, Glitzer, Licht) und Editor mit Licht-, Schimmer-, Glitzer-, Wiederholen- und Stufen-Effekten.

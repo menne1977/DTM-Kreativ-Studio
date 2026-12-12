@@ -61,7 +61,7 @@ function txtRender(o,txt,k){k=k||1;const size=Math.max(3,o.size*k),lh=size*(o.lh
   rg.globalCompositeOperation='destination-in';rg.drawImage(M,0,0);g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(r,0,0);g.restore()}
  /* Unterstreichen / Durchstreichen */
  if((o.ul||o.st)&&Math.abs(th)<.01){g.fillStyle=o.fill==='solid'||o.fill==='none'?o.c1:txMix(o.c1,o.c2,.5);const tk=Math.max(1,size*.06);items.forEach((it,i)=>{const w=W[i];if(o.ul)g.fillRect(it.x,it.y+size*1.02,w,tk);if(o.st)g.fillRect(it.x,it.y+size*.56,w,tk)})}
- return{c,ox,oy}}
+ return{c,ox,oy,bw:BW,bh:BH}}
 /* Stile: Werte in Bruchteilen der Schriftgröße s */
 const TX_PRESETS=[
  ['Einfach',s=>({})],
@@ -84,13 +84,16 @@ const TX_PRESETS=[
  ['Streifen',s=>({fill:'stripes',c1:'#ffffff',c2:'#e11d48',fsc:Math.max(4,Math.round(s*.1)),fang:45,outline:Math.round(s*.03),oc:'#111111'})],
  ['Schild',s=>({c1:'#111111',box:true,boxc:'#ffeb3b',boxp:Math.round(s*.25),boxr:Math.round(s*.2)})],
  ['Bogen',s=>({curve:140,outline:Math.round(s*.04),oc:'#ffffff',shadow:true,shd:Math.round(s*.04),shb:Math.round(s*.05)})]];
-function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[k];o.c1=hexOf(S.fg);if(!o._oc){o.oc=hexOf(S.bg);o._oc=1}fontsExtra();
- const ta=H('textarea',{rows:2,style:'width:100%;font-size:18px',placeholder:'Dein Text…'});
+function txtSaveOpts(){try{const o=Object.assign({},TO.text);localStorage.setItem('dtmTextOpts',JSON.stringify(o))}catch(e){}}
+try{const sv=JSON.parse(localStorage.getItem('dtmTextOpts')||'null');if(sv)Object.assign(TO.text,sv)}catch(e){}
+function textDialog(p,edit){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[k];if(edit&&edit.txt){Object.assign(o,JSON.parse(JSON.stringify(edit.txt.o)))}else{o.c1=hexOf(S.fg);if(!o._oc){o.oc=hexOf(S.bg);o._oc=1}}
+ if(!o.rel)o.rel=1/12;if(!(edit&&edit.txt))o.size=Math.max(10,Math.round(o.rel*Math.min(S.w,S.h)));fontsExtra();
+ const ta=H('textarea',{rows:2,style:'width:100%;font-size:18px',placeholder:'Dein Text…'});if(edit&&edit.txt)ta.value=edit.txt.text;
  const bgs=['checker','#ffffff','#1e1f24','#8a8f98'];let bgi=0;
  const prev=H('canvas',{style:'max-width:100%;display:block;margin:0 auto;cursor:pointer',title:'Antippen: Hintergrund der Vorschau wechseln'});const pbox=H('div',{style:'border-radius:10px;padding:8px;overflow:auto;max-height:190px;text-align:center;background-color:#ddd;background-image:repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%);background-size:16px 16px'},prev);const pnote=H('div',{style:'font-size:11.5px;color:var(--dim);text-align:center'});
  const setBg=()=>{const b=bgs[bgi];pbox.style.backgroundImage=b==='checker'?'repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%)':'none';pbox.style.backgroundColor=b==='checker'?'#ddd':b};prev.onclick=()=>{bgi=(bgi+1)%bgs.length;setBg()};
  let tmr=null,seq=0;const rp=()=>{clearTimeout(tmr);tmr=setTimeout(render,35)};
- const render=()=>{const my=++seq;try{const kp=Math.max(.2,Math.min(5,64/Math.max(6,o.size)));const r=txtRender(o,ta.value||'Vorschau',kp);if(my!==seq)return;prev.width=r.c.width;prev.height=r.c.height;cx(prev).drawImage(r.c,0,0);pnote.textContent=o.size>64?'Vorschau verkleinert – eingefügt wird in '+o.size+' px':''}catch(e){pnote.textContent=e.message}};
+ const render=()=>{const my=++seq;try{const kp=Math.max(.05,Math.min(5,S.zoom));const r=txtRender(o,ta.value||'Vorschau',kp);if(my!==seq)return;prev.width=r.c.width;prev.height=r.c.height;cx(prev).drawImage(r.c,0,0);pnote.textContent='Vorschau in Bildschirmgröße (Zoom '+Math.round(S.zoom*100)+' %) – Text: '+o.size+' px'}catch(e){pnote.textContent=e.message}};
  ta.addEventListener('input',()=>{rp();if(showTxt)listRender()});
  /* ---- Schriftliste (Pfeiltasten) ---- */
  let q='',showTxt=false,shown=[];const search=H('input',{type:'text',placeholder:'Schrift suchen …',style:'flex:1;min-width:120px',oninput:e=>{q=e.target.value.trim().toLowerCase();listRender()}});
@@ -124,7 +127,7 @@ function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[
   const fills=[['solid','Einfarbig'],['grad','Verlauf (2 Farben)'],['rainbow','Regenbogen'],['gold','Gold'],['chrome','Chrom'],['fire','Feuer'],['ice','Eis'],['stripes','Streifen'],['dots','Punkte'],['check','Karo'],['none','Keine (hohl)']];
   const f=o.fill,needC2=f==='grad'||f==='stripes'||f==='dots'||f==='check',needAng=f==='grad'||f==='stripes'||TX_GRADS[f];
   const secs=[
-   sec('Schrift & Form',true,H('div',{class:'fr'},chk('Fett',o,'bold',()=>{listRender();rp()}),chk('Kursiv',o,'italic',()=>{listRender();rp()})),nr('Größe px','size',6,1200),H('div',{class:'fr'},H('label',{},'Ausrichtung'),tgl([['left','Links'],['center','Mitte'],['right','Rechts']],o,'align',rp)),nr('Buchstabenabstand %','ls',-20,100),nr('Zeilenabstand','lh',.6,3,.05,v=>(+v).toFixed(2)),nr('Bogen °  (− = Mulde)','curve',-300,300),sl('Schreibweise','cas',[['none','Wie getippt'],['up','GROSSBUCHSTABEN'],['low','kleinbuchstaben']]),H('div',{class:'fr'},chk('Unterstrichen',o,'ul',rp),chk('Durchgestrichen',o,'st',rp))),
+   sec('Schrift & Form',true,H('div',{class:'fr'},chk('Fett',o,'bold',()=>{listRender();rp()}),chk('Kursiv',o,'italic',()=>{listRender();rp()})),numRow('Größe px',o,'size',6,2400,1,()=>{o.rel=o.size/Math.min(S.w,S.h);rp()}),H('div',{class:'fr'},H('label',{},'Ausrichtung'),tgl([['left','Links'],['center','Mitte'],['right','Rechts']],o,'align',rp)),nr('Buchstabenabstand %','ls',-20,100),nr('Zeilenabstand','lh',.6,3,.05,v=>(+v).toFixed(2)),nr('Bogen °  (− = Mulde)','curve',-300,300),sl('Schreibweise','cas',[['none','Wie getippt'],['up','GROSSBUCHSTABEN'],['low','kleinbuchstaben']]),H('div',{class:'fr'},chk('Unterstrichen',o,'ul',rp),chk('Durchgestrichen',o,'st',rp))),
    sec('Füllung',true,sl('Art','fill',fills),...(f==='none'?[]:[col(needC2?'Farbe 1':'Farbe','c1')]),...(needC2&&f!=='none'?[col('Farbe 2','c2')]:[]),...(needAng?[nr('Richtung °','fang',0,359)]:[]),...(f==='stripes'||f==='dots'||f==='check'?[nr('Muster-Größe px','fsc',3,200),...(f==='stripes'?[nr('Richtung °','fang',0,359)]:[])]:[])),
    sec('Kontur',false,nr('Breite px','outline',0,120),col('Farbe','oc'),sl('Lage','opos',[['out','Außen'],['mid','Mittig (über der Füllung)']]),nr('2. Kontur (außen) px','o2',0,120),col('Farbe 2. Kontur','oc2')),
    sec('Schatten',false,ck('Schatten an','shadow'),nr('Abstand px','shd',0,200),nr('Weichheit px','shb',0,150),nr('Richtung °','sha',0,359),nr('Deckkraft %','shop',0,100),col('Farbe','shc')),
@@ -133,8 +136,10 @@ function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[
    sec('Relief & Glanz',false,nr('Relief (Prägung) %','bevel',0,100),nr('Glanz %','gloss',0,100)),
    sec('Hintergrundfläche (Schild)',false,ck('Fläche hinter dem Text','box'),col('Farbe','boxc'),nr('Rand px','boxp',0,300),nr('Rundung px','boxr',0,300))];
   secs.forEach((d,i)=>{if(wasOpen[i]!==undefined)d.open=wasOpen[i];ctl.append(d)})};
- modal('Text einfügen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(600px,86vw)'},ta,pbox,pnote,fontBox,H('div',{style:'font-weight:600'},'Stile'),chips,ctl)],
-  [['Abbrechen'],['Einfügen',()=>{const txt=ta.value;if(!txt.trim())return false;let r;try{r=txtRender(o,txt,1)}catch(e){toast(e.message,4000);return false}
-   const l=addLayer('Text: '+txt.slice(0,16));l.x.drawImage(r.c,Math.round(p.x-r.ox),Math.round(p.y-r.oy));thumbs();dirty();setTool('move');tfStart()},'pri']]);
+ modal(edit&&edit.txt?'Text bearbeiten':'Text einfügen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(600px,86vw)'},ta,pbox,pnote,fontBox,H('div',{style:'font-weight:600'},'Stile'),chips,ctl)],
+  [['Abbrechen'],[edit&&edit.txt?'Übernehmen':'Einfügen',()=>{const txt=ta.value;if(!txt.trim())return false;let r;try{r=txtRender(o,txt,1)}catch(e){toast(e.message,4000);return false}
+   txtSaveOpts();const rec={text:txt,o:JSON.parse(JSON.stringify(o))};
+   if(edit&&edit.txt){tfCommit();pushU(docE());const l=edit;const bb=alphaBBox(l.c);const cxp=bb?bb.x+bb.w/2:l.txt.cx,cyp=bb?bb.y+bb.h/2:l.txt.cy;l.x.save();l.x.setTransform(1,0,0,1,0,0);l.x.clearRect(0,0,S.w,S.h);l.x.restore();l.x.drawImage(r.c,Math.round(cxp-r.ox-r.bw/2),Math.round(cyp-r.oy-r.bh/2));rec.cx=cxp;rec.cy=cyp;l.txt=rec;l.name='Text: '+txt.slice(0,16);afterChange(true);return}
+   rec.cx=p.x;rec.cy=p.y;const l=addLayer('Text: '+txt.slice(0,16));l.txt=rec;l.x.drawImage(r.c,Math.round(p.x-r.ox-r.bw/2),Math.round(p.y-r.oy-r.bh/2));thumbs();renderLayers();dirty();setTool('move');tfStart()},'pri']]);
  setBg();build();listRender();render();setTimeout(()=>ta.focus(),100)}
 try{MANUAL.push(['Text: Schriften und Effekte',`<p>Werkzeug <b>Text (T)</b> – tippe aufs Bild, schreibe den Text und wähle Schrift und Stil.</p><p><b>Schriften durchblättern:</b> Klick in die Schriftliste, dann mit den Pfeiltasten <b>↑ ↓</b> eine Schrift nach der anderen ansehen – die Vorschau oben ändert sich sofort. Im Textfeld geht es mit <b>Strg + ↑/↓</b>. Bild↑/Bild↓ springt, Pos1/Ende zum Anfang/Ende. Auf dem Pad die Knöpfe ▲ ▼. Die Suche filtert die Liste. Eigene Schriften lädst du unter Extras → Schriften (Systemschriften am PC ebenfalls).</p><p><b>Stile:</b> ein Fingertipp setzt fertige Looks wie Neon, Gold, Chrom, Comic, Retro 3D, Aufkleber, Feuer, Eis, Prägung oder Bogen. Danach kannst du alles weiter anpassen.</p><p><b>Effekte:</b> Füllung (Verlauf, Regenbogen, Gold, Chrom, Muster), doppelte Kontur, Schatten, Leuchten, 3D-Tiefe und lange Schatten, Relief und Glanz, Bogen-Text, Buchstaben- und Zeilenabstand, Groß-/Kleinschreibung, Unter-/Durchstreichen und eine Hintergrundfläche (Schild). Ein Tipp auf die Vorschau wechselt deren Hintergrund.</p>`])}catch(e){}

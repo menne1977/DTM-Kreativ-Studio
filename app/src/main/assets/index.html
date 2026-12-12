@@ -364,14 +364,14 @@ const hasDoc=()=>S.w>0&&S.layers.length>0;
 /* ===================== Rückgängig ===================== */
 let UNDO=[],REDO=[];
 function pxE(c,r){if(r){const x=Math.max(0,Math.floor(r.x0)),y=Math.max(0,Math.floor(r.y0)),x1=Math.min(c.width,Math.ceil(r.x1)),y1=Math.min(c.height,Math.ceil(r.y1));if(x1>x&&y1>y&&(x1-x)*(y1-y)<c.width*c.height*0.85){const d=mk(x1-x,y1-y);cx(d).drawImage(c,x,y,x1-x,y1-y,0,0,x1-x,y1-y);return{t:'px',c,d,r:{x,y,w:x1-x,h:y1-y}}}}return{t:'px',c,d:cloneC(c)}}
-function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,parts:l.parts})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
+function docE(){return{t:'doc',ls:S.layers.map(l=>({l,c:l.c,name:l.name,vis:l.vis,op:l.op,blend:l.blend,lockA:l.lockA,parts:l.parts,txt:l.txt})),ai:S.ai,w:S.w,h:S.h,dpi:S.dpi,sel:S.sel}}
 function pushU(entries,key){
  if(!Array.isArray(entries))entries=[entries];
  const now=Date.now();
  if(key&&UNDO.length&&UNDO[UNDO.length-1].key===key&&now-UNDO[UNDO.length-1].tm<1500){UNDO[UNDO.length-1].tm=now;return}
  entries.key=key;entries.tm=now;UNDO.push(entries);REDO=[];while(UNDO.length>CFG.undoMax)UNDO.shift();S.changed=true;updUndoBtns();
 }
-function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;l.parts=o.parts;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
+function applyE(arr){const inv=[];for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t==='px'){const g=cx(e.c);g.save();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;if(e.r){const r=e.r;inv.push(pxE(e.c,{x0:r.x,y0:r.y,x1:r.x+r.w,y1:r.y+r.h}));g.globalCompositeOperation='source-over';g.clearRect(r.x,r.y,r.w,r.h);g.drawImage(e.d,r.x,r.y)}else{inv.push(pxE(e.c));g.globalCompositeOperation='copy';g.drawImage(e.d,0,0)}g.restore()}else{inv.push(docE());const sz=e.w!==S.w||e.h!==S.h;S.layers=e.ls.map(o=>{const l=o.l;l.c=o.c;l.x=cx(o.c);l.name=o.name;l.vis=o.vis;l.op=o.op;l.blend=o.blend;l.lockA=o.lockA;l.parts=o.parts;l.txt=o.txt;return l});S.ai=clamp(e.ai,0,S.layers.length-1);S.w=e.w;S.h=e.h;S.dpi=e.dpi;setSel(e.sel);if(sz)auxResize()}}inv.reverse();return inv}
 function undo(){tfCommit();if(!UNDO.length){toast('Nichts mehr rückgängig');return}const e=UNDO.pop();REDO.push(applyE(e));afterChange(true)}
 function redo(){tfCommit();if(!REDO.length){toast('Nichts zum Wiederholen');return}const e=REDO.pop();UNDO.push(applyE(e));afterChange(true)}
 function updUndoBtns(){$('#bUndo').disabled=!UNDO.length;$('#bRedo').disabled=!REDO.length}
@@ -746,7 +746,7 @@ function toolDown(p,e){
   case'mag':magicErase(p);act.kind='none';return;
   case'fill':doFill(p);act.kind='none';return;
   case'drop':{const c=sampleColor(p.x,p.y);if(c)setColor(c);act.kind='dropping';return}
-  case'text':act.kind='none';textDialog(p);return;
+  case'text':{act.kind='none';const tl=textLayerAt(p);if(tl){tfCommit();S.ai=S.layers.indexOf(tl);renderLayers();textDialog(p,tl)}else textDialog(p);return}
   case'shape':tfCommit();shapeDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
   case'grad':tfCommit();gradDraft={x0:p.x,y0:p.y,x1:p.x,y1:p.y};strokeOn=true;composeInit();return;
  }
@@ -1644,7 +1644,7 @@ function printDlg(keep){if(!hasDoc())return;
   H('div',{class:'note'},MODEHELP[o.mode]),
   H('div',{class:'fr'},chk('Spiegeln',o,'mirror',refresh),chk('Tinten-Profil & Farbabgleich anwenden',o,'rip',refresh)),
   ...(o.mode==='sub'?[numRow('Farben kräftiger (%)',o,'sat',0,60,1,refresh),numRow('Heller (%)',o,'bri',0,30,1,refresh),H('div',{class:'fr'},chk('Weißer Hintergrund',o,'bgW',refresh),chk('Schnittmarken',o,'marks',refresh))]:[]),
-  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh)),
+  ...(o.mode==='dtf'?[numRow('Ränder härten (Alpha-Schwelle %)',o,'cut',0,90,1,refresh),H('div',{class:'fr'},chk('Weiß-Maske für weiße Unterlage',o,'white',refresh),chk('Passermarken in den Ecken',o,'marks',refresh)),
    H('h4',{},'Aufbau & Reihenfolge (wie im RIP)'),
    H('div',{class:'fr'},H('label',{},'Schichtfolge'),tgl([['cw','Farbe zuerst → Weiß darüber'],['wc','Weiß zuerst → Farbe darüber']],o,'stack',v=>{o.mirror=v==='cw';rerender()})),
    H('div',{class:'note'},o.stack==='wc'?'Weiß wird zuerst gedruckt, Farbe kommt darüber. Bild bleibt ungespiegelt (Betrachtung von der Druckseite, z. B. Klebe-/Direktfolie).':'Standard-DTF: Auf dem Film liegt die Farbe unten (wird beim Übertragen oben sichtbar), das Weiß wird danach darübergedruckt. Bild wird gespiegelt.'),
@@ -1675,7 +1675,7 @@ function printDlg(keep){if(!hasDoc())return;
   out.push(H('h4',{},'Farbabgleich'),H('div',{class:'note'},'Drucke den Testchart (Knopf unten), vergleiche mit dem Bildschirm und korrigiere hier, bis die Farben stimmen.'));
   const C=P.corr;out.push(numRow('Helligkeit',C,'bri',-50,50,1,rv),numRow('Kontrast',C,'con',-50,100,1,rv),numRow('Gamma (100 = neutral)',C,'gam',50,200,1,rv),numRow('Sättigung',C,'sat',-100,100,1,rv),numRow('Farbton drehen (°)',C,'hue',-180,180,1,rv),
    numRow('Rot-Anteil',C,'r',-50,50,1,rv),numRow('Grün-Anteil',C,'g',-50,50,1,rv),numRow('Blau-Anteil',C,'b',-50,50,1,rv),numRow('Schwarzpunkt',C,'bp',0,30,1,rv),numRow('Weißpunkt',C,'wp',0,30,1,rv));
-  out.push(H('h4',{},'Weiße Unterlage'));const W=P.white;out.push(numRow('Weiß-Dichte (%)',W,'dens',10,100,1,rv),numRow('Weiß verkleinern (px)',W,'choke',0,12,1,rv),numRow('Weiß vergrößern (px)',W,'spread',0,12,1,rv),numRow('Versatz Weiß seitlich (mm)',W,'dx',-5,5,0.05,rv),numRow('Versatz Weiß hoch/runter (mm)',W,'dy',-5,5,0.05,rv));
+  out.push(H('h4',{},'Weiße Unterlage'));const W=P.white;out.push(numRow('Weiß-Dichte (%)',W,'dens',10,100,1,rv),numRow('Weiß verkleinern (px)',W,'choke',0,12,1,rv),numRow('Weiß vergrößern (px)',W,'spread',0,12,1,rv),numRow('Versatz Weiß seitlich (mm)',W,'dx',-5,5,0.05,rv),numRow('Versatz Weiß hoch/runter (mm)',W,'dy',-5,5,0.05,rv));out.push(...whiteExtraUI(W,rv));
   out.push(H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{closeModal();makeTestChart()}},'Testchart als neues Dokument'),H('button',{onclick:()=>{const n=P.name;Object.assign(P,RIPDEF(),{name:n});ripSave();rerender()}},'Profil zurücksetzen')));return out};
  const TAB3=()=>{const P=ripCur(),out=[H('h4',{},'Drucker')];
   if(window.dtmDesktop&&window.dtmDesktop.getPrinters){const sl=H('select',{style:'min-width:240px',onchange:e=>{P.printer=e.target.value;ripSave()}},H('option',{value:''},'Lade Drucker …'));
@@ -1962,7 +1962,7 @@ drawGrad=function(g,o,a){if(o.mode!=='preset')return _dg0(g,o,a);const G=gAll()[
  g.fillStyle=gr;g.fillRect(0,0,S.w,S.h)};
 var _opts1=renderOpts;renderOpts=function(){_opts1();if(S.tool==='grad'){const o=TO.grad,b=$('#opts');
  const gs=H('select',{style:'max-width:190px',onchange:e=>{if(e.target.value==='c'){o.mode='fgbg'}else{o.mode='preset';o.gid=+e.target.value}renderOpts()}},H('option',{value:'c',selected:o.mode!=='preset'},'Vorder-/Hintergrundfarbe'),...gAll().map((g,i)=>H('option',{value:i,selected:o.mode==='preset'&&o.gid===i},g.n)));
- b.append(gs);if(o.mode==='preset'){const G=gAll()[o.gid||0];b.append(H('span',{style:'display:inline-block;width:90px;height:20px;border-radius:5px;vertical-align:middle;background:'+gradCss(G.s,o.rev)}),chk('Umkehren',o,'rev',()=>renderOpts()))}
+ b.append(gs);if(o.mode==='preset'){const G=gAll()[o.gid||0];b.append(H('span',{style:'display:inline-block;width:90px;height:20px;border-radius:5px;vertical-align:middle;background:'+gradSwatch(G,o.rev)}),chk('Umkehren',o,'rev',()=>renderOpts()))}
  b.append(H('button',{onclick:()=>palDlg(2)},'Verläufe…'))}};
 function gradEdit(idx){const base=idx!=null?gAll()[idx]:{n:'Mein Verlauf',s:[[0,hexOf(S.fg)],[1,hexOf(S.bg)]]};const G={n:base.n+(idx!=null&&idx<GRADS.length?' (Kopie)':''),s:base.s.map(x=>x.slice())};const own=idx!=null&&idx>=GRADS.length;
  const bar=H('div',{style:'height:34px;border-radius:8px;border:1px solid var(--line)'}),list=H('div',{style:'display:flex;flex-direction:column;gap:6px'});
@@ -1992,7 +1992,7 @@ function palDlg(tab){if(tab==null)tab=0;const body=H('div',{style:'display:flex;
    body.append(H('div',{class:'fr'},H('span',{style:'width:30px;height:30px;border-radius:6px;background:'+hexOf(fg)}),H('b',{},hexOf(fg)),H('span',{style:'color:var(--dim);font-size:12px'},'Basis = Vordergrundfarbe')),
     ...sec('Schattierungen (dunkler)',shadesOf(fg,9)),...sec('Tönungen (heller)',tintsOf(fg,9)),...sec('Sättigungsstufen (grauer)',tonesOf(fg,9)),...sec('Mischung Vorder- → Hintergrund',mixOf(fg,S.bg,10)),
     ...sec('Komplementär',[hexOf(fg),H_(180)]),...sec('Analog',[H_(-30),hexOf(fg),H_(30)]),...sec('Triade',[hexOf(fg),H_(120),H_(240)]),...sec('Tetrade',[hexOf(fg),H_(90),H_(180),H_(270)]),...sec('Geteilt-komplementär',[hexOf(fg),H_(150),H_(210)]))}
-  if(tab===2){const g=H('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px'});gAll().forEach((G,i)=>g.append(H('div',{style:'cursor:pointer',onclick:()=>{TO.grad.mode='preset';TO.grad.gid=i;TO.grad.rev=false;closeModal();setTool('grad');renderOpts();toast('Verlauf „'+G.n+'“ – im Bild ziehen')}},H('div',{style:'height:44px;border-radius:8px;border:1px solid var(--line);background:'+gradCss(G.s)}),H('div',{style:'font-size:12px;margin-top:3px;display:flex;justify-content:space-between'},H('span',{},G.n),H('span',{},H('a',{style:'color:var(--acc);margin-right:6px',onclick:e=>{e.stopPropagation();closeModal();gradEdit(i)}},i>=GRADS.length?'bearb.':'kopie'),i>=GRADS.length?H('a',{style:'color:var(--danger)',onclick:e=>{e.stopPropagation();GDB.own.splice(i-GRADS.length,1);gSave();render()}},'✕'):'')))));
+  if(tab===2){const g=H('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px'});gAll().forEach((G,i)=>g.append(H('div',{style:'cursor:pointer',onclick:()=>{TO.grad.mode='preset';TO.grad.gid=i;TO.grad.rev=false;closeModal();setTool('grad');renderOpts();toast('Verlauf „'+G.n+'“ – im Bild ziehen')}},H('div',{style:'height:44px;border-radius:8px;border:1px solid var(--line);background:'+gradSwatch(G)}),H('div',{style:'font-size:12px;margin-top:3px;display:flex;justify-content:space-between'},H('span',{},G.n),H('span',{},H('a',{style:'color:var(--acc);margin-right:6px',onclick:e=>{e.stopPropagation();closeModal();gradEdit(i)}},i>=GRADS.length?'bearb.':'kopie'),i>=GRADS.length?H('a',{style:'color:var(--danger)',onclick:e=>{e.stopPropagation();GDB.own.splice(i-GRADS.length,1);gSave();render()}},'✕'):'')))));
    body.append(H('div',{class:'fr'},H('button',{class:'pri',onclick:()=>{closeModal();gradEdit()}},'+ Neuer Verlauf')),H('div',{style:'color:var(--dim);font-size:12px'},'Antippen = Verlauf-Werkzeug mit diesem Verlauf. Typen: Linear, Radial, Gespiegelt, Kegel.'),g)}};
  render();modal('Farbpalette, Schattierungen & Verläufe',[body],[['Schließen']])}
 /* ===================== Schriften (TTF · OTF · WOFF · WOFF2) ===================== */
@@ -2088,7 +2088,7 @@ function berOid(s){const p=s.split('.').map(Number);const out=[p[0]*40+p[1]];for
 function snmpGet(oid,id){const vb=tlv(0x30,tlv(0x30,[...berOid(oid),5,0]));const pdu=tlv(0xa0,[...berInt(id),...berInt(0),...berInt(0),...vb]);return new Uint8Array(tlv(0x30,[...berInt(0),...tlv(4,[...'public'].map(c=>c.charCodeAt(0))),...pdu]))}
 function berRead(u,i){const t=u[i];let l=u[i+1],o=i+2;if(l&0x80){const n=l&127;l=0;for(let k=0;k<n;k++)l=l*256+u[o+k];o+=n}return{t,s:o,e:o+l}}
 function snmpParse(u){try{let r=berRead(u,0);let i=r.s;r=berRead(u,i);i=r.e;r=berRead(u,i);i=r.e;const pdu=berRead(u,i);i=pdu.s;r=berRead(u,i);i=r.e;const es=berRead(u,i);const err=u[es.e-1];i=es.e;r=berRead(u,i);i=r.e;const vbl=berRead(u,i);const vb=berRead(u,vbl.s);const o=berRead(u,vb.s);const v=berRead(u,o.e);
-  if(err)return{err};if(v.t===4)return{v:u.slice(v.s,v.e)};if(v.t===2){let n=0;for(let k=v.s;k<v.e;k++)n=n*256+u[k];return{v:n}}return{v:null,t:v.t}}catch(e){return{err:'parse'}}}
+  if(err)return{err};if(v.t===4)return{v:u.slice(v.s,v.e)};if(v.t===2||v.t===0x41||v.t===0x42||v.t===0x43){let n=0;for(let k=v.s;k<v.e;k++)n=n*256+u[k];return{v:n}}return{v:null,t:v.t}}catch(e){return{err:'parse'}}}
 let _snId=1;
 async function udpSend(host,bytes,timeout,bc){const pl=epPlat();if(pl==='desk'){const r=await dtmDesktop.udp({host,port:161,b64:u2b(bytes),timeout,broadcast:!!bc});if(r&&r.error)throw new Error(r.error);return r.map(x=>({ip:x.ip,u:b2u(x.b64)}))}
  if(pl==='and'){const t=await new Promise(res=>setTimeout(()=>res(AndroidBridge.epUdp(host,161,u2b(bytes),timeout,!!bc)),0));if(String(t).startsWith('ERR:'))throw new Error(t.slice(4));return JSON.parse(t).map(x=>({ip:x.ip,u:b2u(x.b64)}))}
@@ -2128,7 +2128,7 @@ async function epCtrl(frame){if(EPS.via==='usb')return await d4Ctrl(frame);const
 async function epRead(addr){const c=EPS.cfg;const fr=epFrame('||',[c.rk[0],c.rk[1],65,190,160,addr&255,addr>>8]);const r=u2s(await epCtrl(fr));const m=r.match(/EE:([0-9A-Fa-f]{4})([0-9A-Fa-f]{2})/);if(!m)throw new Error('Lesen an Adresse '+addr+' abgelehnt'+(r.includes(':NA;')?' (Schlüssel passt nicht)':''));if(parseInt(m[1],16)!==addr)throw new Error('Adressfehler bei '+addr);return parseInt(m[2],16)}
 async function epWrite(addr,val){const c=EPS.cfg;const key=c.wk.map(b=>b===0?0:b+1);const fr=epFrame('||',[c.rk[0],c.rk[1],66,189,33,addr&255,addr>>8,val&255,...key]);const r=u2s(await epCtrl(fr));if(!r.includes(':OK;'))throw new Error('Schreiben an '+addr+' abgelehnt');const back=await epRead(addr);if(back!==(val&255))throw new Error('Adresse '+addr+': Drucker meldet OK, hat den Wert aber nicht übernommen');return true}
 function epModelKey(name){const n=String(name||'').toUpperCase().replace(/EPSON/g,'').replace(/SERIES/g,'').replace(/\s+/g,' ').trim();const k=Object.keys(EPDB);let hit=k.find(x=>x.toUpperCase()===n);if(!hit){const m=n.match(/\b((?:ET|XP|WF|L|PX|TX|R)\s?-?\s?\d{2,5}[A-Z]{0,3})\b/);if(m){const c=m[1].replace(/\s/g,'');hit=k.find(x=>x.toUpperCase().replace(/\s/g,'')===c)||k.find(x=>x.toUpperCase()===c.replace(/^(ET|XP|WF)(\d)/,'$1-$2'))}}if(!hit)hit=k.find(x=>x.toUpperCase().startsWith('STYLUS PHOTO')&&n.includes(x.toUpperCase().replace('STYLUS PHOTO ','')));return hit||null}
-async function epStatus(){try{const r=await epCtrl(epFrame('st',[1]));const i0=u2s(r).indexOf('@BDC ST2');if(i0<0)return null;const d=r.slice(i0);const out={};const ln=d[10]|(d[11]<<8);let b=d.slice(12,12+ln);while(b.length>=2){const t=b[0],l=b[1],it=b.slice(2,2+l);b=b.slice(2+l);if(t===0x01)out.status=it[0];if(t===0x40)out.serial=u2s(it).replace(/\0/g,'').trim();if(t===0x0d)out.tanks=Array.from(it)}return out}catch(e){return null}}
+async function epStatus(){try{const r=await epCtrl(epFrame('st',[1]));const i0=u2s(r).indexOf('@BDC ST2');if(i0<0)return null;const d=r.slice(i0);const out={};const ln=d[10]|(d[11]<<8);let b=d.slice(12,12+ln);while(b.length>=2){const t=b[0],l=b[1],it=b.slice(2,2+l);b=b.slice(2+l);if(t===0x01)out.status=it[0];if(t===0x40)out.serial=u2s(it).replace(/\0/g,'').trim();if(t===0x0d)out.tanks=Array.from(it);if(t===0x0f&&it.length>3){out.rawInk=Array.from(it).join(',');const rs=it[0];if(rs>=3&&(it.length-1)%rs===0){out.ink=[];for(let q=1;q+rs<=it.length;q+=rs){const col=it[q+1],lv=it[q+2];if(lv<=100)out.ink.push({name:EP_INK[col]||('Farbe '+col),pct:lv})}}}}return out}catch(e){return null}}
 async function epDeviceId(){try{const r=u2s(await epCtrl(epFrame('di',[1])));const m=r.match(/MDL:([^;]+);/);return m?m[1]:''}catch(e){return''}}
 async function epLevels(){const c=EPS.cfg,out={};for(const[k,w]of Object.entries(c.w)){const bytes=[];for(const a of w.o)bytes.push(await epRead(a));let v=0;for(let i=bytes.length-1;i>=0;i--)v=v*256+bytes[i];out[k]=Math.round(v/w.d*10)/10}return out}
 const SHA1=async s=>{try{const h=await crypto.subtle.digest('SHA-1',new TextEncoder().encode(s));return new Uint8Array(h)}catch(e){/* kleine Ersatzumsetzung */const m=new TextEncoder().encode(s),ml=m.length*8,n=((m.length+9+63)>>6)<<6,b=new Uint8Array(n);b.set(m);b[m.length]=0x80;const dv=new DataView(b.buffer);dv.setUint32(n-4,ml>>>0);dv.setUint32(n-8,Math.floor(ml/2**32));let h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;const w=new Uint32Array(80);const rl=(x,c)=>(x<<c)|(x>>>(32-c));for(let o=0;o<n;o+=64){for(let i=0;i<16;i++)w[i]=dv.getUint32(o+i*4);for(let i=16;i<80;i++)w[i]=rl(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);let a=h0,bb=h1,c=h2,d=h3,e2=h4;for(let i=0;i<80;i++){const f=i<20?(bb&c)|(~bb&d):i<40?bb^c^d:i<60?(bb&c)|(bb&d)|(c&d):bb^c^d,k=i<20?0x5A827999:i<40?0x6ED9EBA1:i<60?0x8F1BBCDC:0xCA62C1D6;const t=(rl(a,5)+f+e2+k+w[i])>>>0;e2=d;d=c;c=rl(bb,30);bb=a;a=t}h0=(h0+a)>>>0;h1=(h1+bb)>>>0;h2=(h2+c)>>>0;h3=(h3+d)>>>0;h4=(h4+e2)>>>0}const r=new Uint8Array(20),rv=new DataView(r.buffer);[h0,h1,h2,h3,h4].forEach((x,i)=>rv.setUint32(i*4,x));return r}};
@@ -2141,6 +2141,26 @@ async function epReset(){const c=EPS.cfg;const addrs=[...new Set([...Object.keys
  for(const[a,mask]of Object.entries(c.m||{})){const p=await epRead(+a),v=p&mask;if(v!==p){await epWrite(+a,v);epLog('Abschluss '+a+' → '+v+' ✓')}}
  return true}
 async function epRestore(rec){if(!rec||rec.model!==EPS.model)throw new Error('Sicherung gehört zu einem anderen Modell');for(const[a,v]of Object.entries(rec.values)){await epWrite(+a,v);epLog('Wiederhergestellt '+a+' → '+v)}}
+/* ---- Druckerwerte lesen: Tintenstände, Seitenzähler, Status (Standard-Drucker-MIB über WLAN, Statusdaten über USB) ---- */
+const PMIB={sup:'1.3.6.1.2.1.43.11.1.1',pages:'1.3.6.1.2.1.43.10.2.1.4.1.1',hrst:'1.3.6.1.2.1.25.3.5.1.1.1',descr:'1.3.6.1.2.1.1.1.0',sname:'1.3.6.1.2.1.1.5.0',up:'1.3.6.1.2.1.1.3.0',mac:'1.3.6.1.2.1.2.2.1.6.1',ser:'1.3.6.1.2.1.43.5.1.1.17.1',disp:'1.3.6.1.2.1.43.16.5.1.2.1.1',loc:'1.3.6.1.2.1.1.6.0'};
+const EP_STATUS={0:'Fehler',1:'Selbsttest/Druckt',2:'Beschäftigt',3:'Wartet',4:'Bereit',5:'Pause',6:'Tintenwarnung',7:'Reinigung'};
+const EP_INK={0:'Schwarz',1:'Cyan',2:'Magenta',3:'Gelb',4:'Hell-Cyan',5:'Hell-Magenta',6:'Hell-Gelb',7:'Grau',8:'Dunkelgrau',9:'Hellgrau',10:'Foto-Schwarz',11:'Matt-Schwarz',12:'Rot',13:'Orange',14:'Grün',15:'Blau',16:'Weiß',17:'Klar/Optimierer'};
+async function snmpTry(oid){try{return await snmpQuery(EPS.host,oid,2200)}catch(e){return null}}
+async function epInfo(){const info={ink:[],src:EPS.via==='usb'?'usb':'net'};
+ if(EPS.via==='usb'){const st=EPS.st||await epStatus();if(st){info.status=EP_STATUS[st.status]||('Code '+st.status);info.serial=st.serial;if(st.ink)info.ink=st.ink;info.raw=st.rawInk}
+  epLog('USB-Statusdaten gelesen'+(info.ink.length?': '+info.ink.map(i=>i.name+' '+i.pct+' %').join(', '):' (keine Tintenstände in den Daten)'));return info}
+ for(let n=1;n<=16;n++){const d=await snmpTry(PMIB.sup+'.6.1.'+n);if(d===null||d===undefined)break;const lv=await snmpTry(PMIB.sup+'.9.1.'+n),mx=await snmpTry(PMIB.sup+'.8.1.'+n);
+  const name=d instanceof Uint8Array?u2s(d).replace(/[^\x20-\x7e]/g,'').trim():String(d);let pct=null;if(typeof lv==='number'&&lv>=0){pct=typeof mx==='number'&&mx>0?Math.round(lv/mx*100):lv}info.ink.push({name,level:lv,max:mx,pct,raw:lv})}
+ const t=v=>v instanceof Uint8Array?u2s(v).replace(/[^\x20-\x7e\u00a0-\u00ff]/g,'').trim():v;
+ const pg=await snmpTry(PMIB.pages);if(typeof pg==='number')info.pages=pg;const hs=await snmpTry(PMIB.hrst);if(typeof hs==='number')info.status={1:'Sonstiges',2:'Unbekannt',3:'Bereit',4:'Druckt',5:'Aufwärmen'}[hs]||('Code '+hs);
+ const up=await snmpTry(PMIB.up);if(typeof up==='number')info.up=Math.round(up/100);const mac=await snmpTry(PMIB.mac);if(mac instanceof Uint8Array&&mac.length===6)info.mac=[...mac].map(b=>('0'+b.toString(16)).slice(-2)).join(':');
+ const sn=await snmpTry(PMIB.ser);if(sn)info.serial=t(sn)||EPS.serial;else info.serial=EPS.serial;const dp=await snmpTry(PMIB.disp);if(dp)info.display=t(dp);const ds=await snmpTry(PMIB.descr);if(ds)info.descr=t(ds);const nm=await snmpTry(PMIB.sname);if(nm)info.sname=t(nm);
+ if(EPS.st&&EPS.st.tanks)info.tanks=EPS.st.tanks;epLog('Druckerwerte: '+info.ink.length+' Tinten, Seiten '+(info.pages==null?'?':info.pages)+', Status '+(info.status||'?'));return info}
+function epInfoBox(){const i=EPS.info;if(!i)return H('span');const row=(a,b)=>b==null||b===''?'':H('div',{style:'display:flex;justify-content:space-between;gap:12px;font-size:13px'},H('span',{style:'color:var(--dim)'},a),H('b',{style:'text-align:right;word-break:break-all'},String(b)));
+ const dur=s=>{const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(d?d+' T ':'')+h+' Std '+m+' Min'};
+ const ink=i.ink.map(k=>{const p=k.pct;const col=p==null?'#888':p<=10?'var(--danger)':p<=25?'#e0a020':'#3c9';const lab=p!=null?p+' %':k.level===-3?'vorhanden':k.level===-2?'unbekannt':'?';return H('div',{},H('div',{style:'display:flex;justify-content:space-between;font-size:13px'},H('span',{},k.name),H('b',{style:p!=null&&p<=10?'color:var(--danger)':''},lab)),H('div',{style:'height:8px;background:var(--panel2);border-radius:4px;overflow:hidden'},H('div',{style:'height:100%;width:'+(p==null?0:p)+'%;background:'+col})))});
+ return H('div',{style:'border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px'},H('b',{},'Tintenstände & Druckerwerte'),...(ink.length?ink:[H('div',{style:'color:var(--dim);font-size:12.5px'},i.src==='usb'?'Über USB liefert der Drucker keine Tintenstände in den Statusdaten (oder dieses Modell meldet sie nicht). Über WLAN klappt es meist.':'Der Drucker meldet keine Tintenstände per SNMP.')]),
+  row('Status',i.status),row('Meldung am Display',i.display),row('Gedruckte Seiten (Zähler)',i.pages),row('Seriennummer',i.serial),row('Netzwerkname',i.sname),row('MAC-Adresse',i.mac),row('Betriebszeit seit Start',i.up!=null?dur(i.up):''),row('Beschreibung',i.descr))}
 /* ---- Oberfläche ---- */
 var _epO={via:'net',host:'',found:[],usb:[],dev:null};
 function epDlg(){const o=_epO,pl=epPlat();const box=H('div',{style:'display:flex;flex-direction:column;gap:10px'});
@@ -2151,7 +2171,7 @@ function epDlg(){const o=_epO,pl=epPlat();const box=H('div',{style:'display:flex
   else{if(!o.dev)throw new Error('Erst einen USB-Drucker auswählen');await d4Open(o.dev);name=o.dev.name||'';const di=await epDeviceId();if(di)name=di}
   EPS.name=name;epLog('Gefunden: '+name);const k=epModelKey(name);EPS.st=await epStatus();if(EPS.st&&EPS.st.serial){EPS.serial=EPS.st.serial;epLog('Seriennummer: '+EPS.serial)}
   if(k){EPS.model=k;EPS.cfg=EPDB[k];epLog('Modell in der Datenbank: '+k);EPS.lvl=await epLevels();epLog('Zählerstände: '+Object.entries(EPS.lvl).map(([a,b])=>a+' '+b+' %').join(', '))}
-  else epLog('Modell nicht in der Datenbank – nur „vorübergehend freischalten“ möglich')};
+  else epLog('Modell nicht in der Datenbank – nur „vorübergehend freischalten“ möglich');try{EPS.info=await epInfo()}catch(e){epLog('Werte lesen: '+e.message)}};
  const lvlName={main_waste:'Haupt-Resttinte',borderless_waste:'Randlos-Resttinte',first_waste:'Resttinte 1',second_waste:'Resttinte 2',third_waste:'Resttinte 3'};
  const render=()=>{box.innerHTML='';
   if(!pl){box.append(H('div',{style:'line-height:1.5'},'Die Epson-Wartung braucht direkten Zugriff auf Netzwerk und USB. Das geht nur in der Windows-, Mac- oder Android-App des Kreativ-Studios, nicht im Browser.'));return}
@@ -2166,11 +2186,11 @@ function epDlg(){const o=_epO,pl=epPlat();const box=H('div',{style:'display:flex
   if(EPS.name){const ok=!!EPS.cfg;box.append(H('div',{style:'border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px'},
     H('div',{},H('b',{},EPS.name),'  ',ok?H('span',{style:'color:#3c3'},'✓ '+EPS.model+' bekannt'):H('span',{style:'color:var(--danger)'},'nicht in der Datenbank')),EPS.serial?H('div',{style:'color:var(--dim);font-size:12px'},'Seriennummer '+EPS.serial):'',
     ...(EPS.lvl?Object.entries(EPS.lvl).map(([k,v])=>H('div',{},H('div',{style:'display:flex;justify-content:space-between;font-size:13px'},H('span',{},lvlName[k]||k),H('b',{style:v>=90?'color:var(--danger)':''},v+' %')),H('div',{style:'height:8px;background:var(--panel2);border-radius:4px;overflow:hidden'},H('div',{style:'height:100%;width:'+Math.min(100,v)+'%;background:'+(v>=90?'#e5484d':v>=70?'#f5a524':'#3fb950')})))):[]),
-    H('div',{class:'fr',style:'flex-wrap:wrap'},ok?H('button',{onclick:()=>run('Lese Zähler …',async()=>{EPS.lvl=await epLevels();epLog('Zählerstände: '+Object.entries(EPS.lvl).map(([a,b])=>a+' '+b+' %').join(', '))})},'Neu lesen'):'',
+    H('div',{class:'fr',style:'flex-wrap:wrap'},H('button',{onclick:()=>run('Lese Werte …',async()=>{if(ok){EPS.lvl=await epLevels();epLog('Zählerstände: '+Object.entries(EPS.lvl).map(([a,b])=>a+' '+b+' %').join(', '))}EPS.st=await epStatus()||EPS.st;EPS.info=await epInfo()})},'Alle Werte neu lesen'),
      ok?H('button',{class:'dang',onclick:()=>epConfirm(()=>run('Setze Zähler zurück …',async()=>{await epReset();EPS.lvl=await epLevels();epLog('Fertig. Drucker einmal aus- und wieder einschalten.');toast('Resttintenzähler zurückgesetzt – Drucker aus- und einschalten',5000)}))},'Zähler auf 0 setzen'):'',
      H('button',{onclick:()=>run('Vorübergehend freischalten …',async()=>{await epTempReset();epLog('Vorübergehend freigeschaltet');toast('Freigeschaltet – Drucker aus- und einschalten')})},'Vorübergehend freischalten'),
      ok?H('button',{onclick:()=>epRestoreDlg(run)},'Sicherung zurückspielen'):'')))}
-  box.append(logE,H('div',{style:'color:var(--dim);font-size:11px'},'Modelldaten: epson_print_conf (Ircama), EUPL-1.2. '+Object.keys(EPDB).length+' Modelle mit dauerhaftem Zurücksetzen; „Vorübergehend freischalten“ funktioniert bei vielen weiteren Epson-Modellen, wenn der Zähler voll ist.'))};
+  box.append(epInfoBox(),logE,H('div',{style:'color:var(--dim);font-size:11px'},'Modelldaten: epson_print_conf (Ircama), EUPL-1.2. '+Object.keys(EPDB).length+' Modelle mit dauerhaftem Zurücksetzen; „Vorübergehend freischalten“ funktioniert bei vielen weiteren Epson-Modellen, wenn der Zähler voll ist.'))};
  render();modal('Epson-Wartung: Resttintenzähler',[box],[['Schließen',()=>{if(EPS.via==='usb')usbCloseD4(true)}]]);$('#modal').classList.add('wide')}
 function epConfirm(go){const o={ok:false};modal('Wirklich zurücksetzen?',[H('div',{style:'line-height:1.5;display:flex;flex-direction:column;gap:10px'},H('div',{},'Der Zähler für „'+EPS.model+'“ wird dauerhaft auf 0 gesetzt. Vorher wird eine Sicherung gespeichert.'),H('div',{style:'color:var(--danger)'},'Ohne Schlauch/Auffangflasche oder neues Kissen läuft die Tinte später im Drucker aus.'),chk('Resttinte wird nach außen abgeleitet bzw. das Kissen ist neu',o,'ok'))],[['Abbrechen'],['Zurücksetzen',()=>{if(!o.ok){toast('Bitte erst bestätigen');return false}setTimeout(go,30)},'dang']])}
 function epRestoreDlg(run){let all=[];try{all=JSON.parse(localStorage.getItem('dtmEpBak')||'[]').filter(r=>r.model===EPS.model)}catch(e){}
@@ -2808,7 +2828,7 @@ async function partJson(p){if(!p)return null;const recs=[];for(const r of p.recs
 var _serialize0=serialize;serialize=async function(){const p=await _serialize0();for(let i=0;i<S.layers.length;i++){if(S.layers[i].parts&&p.layers[i])p.layers[i].parts=await partOut(S.layers[i].parts)}return p};
 var _recOf0=recOf;recOf=async function(s){const p=await _recOf0(s);for(let i=0;i<s.layers.length;i++){if(s.layers[i].parts&&p.layers[i])p.layers[i].parts=await partOut(s.layers[i].parts)}return p};
 var _deserialize0=deserialize;deserialize=async function(p){await _deserialize0(p);for(let i=0;i<S.layers.length;i++){const q=p.layers[i]&&p.layers[i].parts;if(q){try{S.layers[i].parts=await partIn(q)}catch(e){}}}renderLayers()};
-exportProjFile=async function(){if(!hasDoc())return;await busy('Projektdatei wird erstellt…',async()=>{const o=await serialize();const layers=[];for(const q of o.layers){layers.push({name:q.name,vis:q.vis,op:q.op,blend:q.blend,lockA:q.lockA,png:await blobUrl(q.blob),parts:await partJson(q.parts)})}
+exportProjFile=async function(){if(!hasDoc())return;await busy('Projektdatei wird erstellt…',async()=>{const o=await serialize();const layers=[];for(const q of o.layers){layers.push({name:q.name,vis:q.vis,op:q.op,blend:q.blend,lockA:q.lockA,png:await blobUrl(q.blob),parts:await partJson(q.parts),txt:q.txt})}
  const json=JSON.stringify({app:'DTM-Kreativ-Studio',v:1,w:o.w,h:o.h,dpi:o.dpi,name:o.name,layers});download(new Blob([json],{type:'application/json'}),safeName(S.name)+'.dtmstudio')})};
 try{MANUAL.push(['Ebenen zusammenfügen und wieder trennen',`<p>Wenn du Ebenen zusammenfügst (<i>Ebene → Mit darunter zusammenfügen</i>, <i>Sichtbare Ebenen zusammenfügen</i> oder <i>Auf eine Ebene reduzieren</i>), merkt sich die neue Ebene ihre Ursprungsebenen. Sie bekommt im Ebenen-Fenster einen <b>⛓</b>-Knopf.</p><p><b>Trennen:</b> auf ⛓ tippen oder <i>Ebene → Zusammenfügen trennen</i>. Alle Ursprungsebenen kommen mit Namen, Deckkraft und Füllmethode zurück. Mehrfach zusammengefügte Ebenen lassen sich Stufe für Stufe wieder auflösen.</p><p>Hast du die zusammengefügte Ebene danach bemalt oder verändert, fragt die App vor dem Trennen nach – diese Änderungen gehen beim Trennen verloren. Das gemerkte Zusammenfügen bleibt auch beim Speichern des Projekts, in der Projektdatei und nach einem Neustart erhalten.</p>`])}catch(e){}
 
@@ -2913,7 +2933,7 @@ function txtRender(o,txt,k){k=k||1;const size=Math.max(3,o.size*k),lh=size*(o.lh
   rg.globalCompositeOperation='destination-in';rg.drawImage(M,0,0);g.save();g.setTransform(1,0,0,1,0,0);g.drawImage(r,0,0);g.restore()}
  /* Unterstreichen / Durchstreichen */
  if((o.ul||o.st)&&Math.abs(th)<.01){g.fillStyle=o.fill==='solid'||o.fill==='none'?o.c1:txMix(o.c1,o.c2,.5);const tk=Math.max(1,size*.06);items.forEach((it,i)=>{const w=W[i];if(o.ul)g.fillRect(it.x,it.y+size*1.02,w,tk);if(o.st)g.fillRect(it.x,it.y+size*.56,w,tk)})}
- return{c,ox,oy}}
+ return{c,ox,oy,bw:BW,bh:BH}}
 /* Stile: Werte in Bruchteilen der Schriftgröße s */
 const TX_PRESETS=[
  ['Einfach',s=>({})],
@@ -2936,13 +2956,16 @@ const TX_PRESETS=[
  ['Streifen',s=>({fill:'stripes',c1:'#ffffff',c2:'#e11d48',fsc:Math.max(4,Math.round(s*.1)),fang:45,outline:Math.round(s*.03),oc:'#111111'})],
  ['Schild',s=>({c1:'#111111',box:true,boxc:'#ffeb3b',boxp:Math.round(s*.25),boxr:Math.round(s*.2)})],
  ['Bogen',s=>({curve:140,outline:Math.round(s*.04),oc:'#ffffff',shadow:true,shd:Math.round(s*.04),shb:Math.round(s*.05)})]];
-function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[k];o.c1=hexOf(S.fg);if(!o._oc){o.oc=hexOf(S.bg);o._oc=1}fontsExtra();
- const ta=H('textarea',{rows:2,style:'width:100%;font-size:18px',placeholder:'Dein Text…'});
+function txtSaveOpts(){try{const o=Object.assign({},TO.text);localStorage.setItem('dtmTextOpts',JSON.stringify(o))}catch(e){}}
+try{const sv=JSON.parse(localStorage.getItem('dtmTextOpts')||'null');if(sv)Object.assign(TO.text,sv)}catch(e){}
+function textDialog(p,edit){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[k];if(edit&&edit.txt){Object.assign(o,JSON.parse(JSON.stringify(edit.txt.o)))}else{o.c1=hexOf(S.fg);if(!o._oc){o.oc=hexOf(S.bg);o._oc=1}}
+ if(!o.rel)o.rel=1/12;if(!(edit&&edit.txt))o.size=Math.max(10,Math.round(o.rel*Math.min(S.w,S.h)));fontsExtra();
+ const ta=H('textarea',{rows:2,style:'width:100%;font-size:18px',placeholder:'Dein Text…'});if(edit&&edit.txt)ta.value=edit.txt.text;
  const bgs=['checker','#ffffff','#1e1f24','#8a8f98'];let bgi=0;
  const prev=H('canvas',{style:'max-width:100%;display:block;margin:0 auto;cursor:pointer',title:'Antippen: Hintergrund der Vorschau wechseln'});const pbox=H('div',{style:'border-radius:10px;padding:8px;overflow:auto;max-height:190px;text-align:center;background-color:#ddd;background-image:repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%);background-size:16px 16px'},prev);const pnote=H('div',{style:'font-size:11.5px;color:var(--dim);text-align:center'});
  const setBg=()=>{const b=bgs[bgi];pbox.style.backgroundImage=b==='checker'?'repeating-conic-gradient(#bbb 0% 25%,#e8e8e8 0% 50%)':'none';pbox.style.backgroundColor=b==='checker'?'#ddd':b};prev.onclick=()=>{bgi=(bgi+1)%bgs.length;setBg()};
  let tmr=null,seq=0;const rp=()=>{clearTimeout(tmr);tmr=setTimeout(render,35)};
- const render=()=>{const my=++seq;try{const kp=Math.max(.2,Math.min(5,64/Math.max(6,o.size)));const r=txtRender(o,ta.value||'Vorschau',kp);if(my!==seq)return;prev.width=r.c.width;prev.height=r.c.height;cx(prev).drawImage(r.c,0,0);pnote.textContent=o.size>64?'Vorschau verkleinert – eingefügt wird in '+o.size+' px':''}catch(e){pnote.textContent=e.message}};
+ const render=()=>{const my=++seq;try{const kp=Math.max(.05,Math.min(5,S.zoom));const r=txtRender(o,ta.value||'Vorschau',kp);if(my!==seq)return;prev.width=r.c.width;prev.height=r.c.height;cx(prev).drawImage(r.c,0,0);pnote.textContent='Vorschau in Bildschirmgröße (Zoom '+Math.round(S.zoom*100)+' %) – Text: '+o.size+' px'}catch(e){pnote.textContent=e.message}};
  ta.addEventListener('input',()=>{rp();if(showTxt)listRender()});
  /* ---- Schriftliste (Pfeiltasten) ---- */
  let q='',showTxt=false,shown=[];const search=H('input',{type:'text',placeholder:'Schrift suchen …',style:'flex:1;min-width:120px',oninput:e=>{q=e.target.value.trim().toLowerCase();listRender()}});
@@ -2976,7 +2999,7 @@ function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[
   const fills=[['solid','Einfarbig'],['grad','Verlauf (2 Farben)'],['rainbow','Regenbogen'],['gold','Gold'],['chrome','Chrom'],['fire','Feuer'],['ice','Eis'],['stripes','Streifen'],['dots','Punkte'],['check','Karo'],['none','Keine (hohl)']];
   const f=o.fill,needC2=f==='grad'||f==='stripes'||f==='dots'||f==='check',needAng=f==='grad'||f==='stripes'||TX_GRADS[f];
   const secs=[
-   sec('Schrift & Form',true,H('div',{class:'fr'},chk('Fett',o,'bold',()=>{listRender();rp()}),chk('Kursiv',o,'italic',()=>{listRender();rp()})),nr('Größe px','size',6,1200),H('div',{class:'fr'},H('label',{},'Ausrichtung'),tgl([['left','Links'],['center','Mitte'],['right','Rechts']],o,'align',rp)),nr('Buchstabenabstand %','ls',-20,100),nr('Zeilenabstand','lh',.6,3,.05,v=>(+v).toFixed(2)),nr('Bogen °  (− = Mulde)','curve',-300,300),sl('Schreibweise','cas',[['none','Wie getippt'],['up','GROSSBUCHSTABEN'],['low','kleinbuchstaben']]),H('div',{class:'fr'},chk('Unterstrichen',o,'ul',rp),chk('Durchgestrichen',o,'st',rp))),
+   sec('Schrift & Form',true,H('div',{class:'fr'},chk('Fett',o,'bold',()=>{listRender();rp()}),chk('Kursiv',o,'italic',()=>{listRender();rp()})),numRow('Größe px',o,'size',6,2400,1,()=>{o.rel=o.size/Math.min(S.w,S.h);rp()}),H('div',{class:'fr'},H('label',{},'Ausrichtung'),tgl([['left','Links'],['center','Mitte'],['right','Rechts']],o,'align',rp)),nr('Buchstabenabstand %','ls',-20,100),nr('Zeilenabstand','lh',.6,3,.05,v=>(+v).toFixed(2)),nr('Bogen °  (− = Mulde)','curve',-300,300),sl('Schreibweise','cas',[['none','Wie getippt'],['up','GROSSBUCHSTABEN'],['low','kleinbuchstaben']]),H('div',{class:'fr'},chk('Unterstrichen',o,'ul',rp),chk('Durchgestrichen',o,'st',rp))),
    sec('Füllung',true,sl('Art','fill',fills),...(f==='none'?[]:[col(needC2?'Farbe 1':'Farbe','c1')]),...(needC2&&f!=='none'?[col('Farbe 2','c2')]:[]),...(needAng?[nr('Richtung °','fang',0,359)]:[]),...(f==='stripes'||f==='dots'||f==='check'?[nr('Muster-Größe px','fsc',3,200),...(f==='stripes'?[nr('Richtung °','fang',0,359)]:[])]:[])),
    sec('Kontur',false,nr('Breite px','outline',0,120),col('Farbe','oc'),sl('Lage','opos',[['out','Außen'],['mid','Mittig (über der Füllung)']]),nr('2. Kontur (außen) px','o2',0,120),col('Farbe 2. Kontur','oc2')),
    sec('Schatten',false,ck('Schatten an','shadow'),nr('Abstand px','shd',0,200),nr('Weichheit px','shb',0,150),nr('Richtung °','sha',0,359),nr('Deckkraft %','shop',0,100),col('Farbe','shc')),
@@ -2985,11 +3008,258 @@ function textDialog(p){const o=TO.text;for(const k in TXB)if(!(k in o))o[k]=TXB[
    sec('Relief & Glanz',false,nr('Relief (Prägung) %','bevel',0,100),nr('Glanz %','gloss',0,100)),
    sec('Hintergrundfläche (Schild)',false,ck('Fläche hinter dem Text','box'),col('Farbe','boxc'),nr('Rand px','boxp',0,300),nr('Rundung px','boxr',0,300))];
   secs.forEach((d,i)=>{if(wasOpen[i]!==undefined)d.open=wasOpen[i];ctl.append(d)})};
- modal('Text einfügen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(600px,86vw)'},ta,pbox,pnote,fontBox,H('div',{style:'font-weight:600'},'Stile'),chips,ctl)],
-  [['Abbrechen'],['Einfügen',()=>{const txt=ta.value;if(!txt.trim())return false;let r;try{r=txtRender(o,txt,1)}catch(e){toast(e.message,4000);return false}
-   const l=addLayer('Text: '+txt.slice(0,16));l.x.drawImage(r.c,Math.round(p.x-r.ox),Math.round(p.y-r.oy));thumbs();dirty();setTool('move');tfStart()},'pri']]);
+ modal(edit&&edit.txt?'Text bearbeiten':'Text einfügen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(600px,86vw)'},ta,pbox,pnote,fontBox,H('div',{style:'font-weight:600'},'Stile'),chips,ctl)],
+  [['Abbrechen'],[edit&&edit.txt?'Übernehmen':'Einfügen',()=>{const txt=ta.value;if(!txt.trim())return false;let r;try{r=txtRender(o,txt,1)}catch(e){toast(e.message,4000);return false}
+   txtSaveOpts();const rec={text:txt,o:JSON.parse(JSON.stringify(o))};
+   if(edit&&edit.txt){tfCommit();pushU(docE());const l=edit;const bb=alphaBBox(l.c);const cxp=bb?bb.x+bb.w/2:l.txt.cx,cyp=bb?bb.y+bb.h/2:l.txt.cy;l.x.save();l.x.setTransform(1,0,0,1,0,0);l.x.clearRect(0,0,S.w,S.h);l.x.restore();l.x.drawImage(r.c,Math.round(cxp-r.ox-r.bw/2),Math.round(cyp-r.oy-r.bh/2));rec.cx=cxp;rec.cy=cyp;l.txt=rec;l.name='Text: '+txt.slice(0,16);afterChange(true);return}
+   rec.cx=p.x;rec.cy=p.y;const l=addLayer('Text: '+txt.slice(0,16));l.txt=rec;l.x.drawImage(r.c,Math.round(p.x-r.ox-r.bw/2),Math.round(p.y-r.oy-r.bh/2));thumbs();renderLayers();dirty();setTool('move');tfStart()},'pri']]);
  setBg();build();listRender();render();setTimeout(()=>ta.focus(),100)}
 try{MANUAL.push(['Text: Schriften und Effekte',`<p>Werkzeug <b>Text (T)</b> – tippe aufs Bild, schreibe den Text und wähle Schrift und Stil.</p><p><b>Schriften durchblättern:</b> Klick in die Schriftliste, dann mit den Pfeiltasten <b>↑ ↓</b> eine Schrift nach der anderen ansehen – die Vorschau oben ändert sich sofort. Im Textfeld geht es mit <b>Strg + ↑/↓</b>. Bild↑/Bild↓ springt, Pos1/Ende zum Anfang/Ende. Auf dem Pad die Knöpfe ▲ ▼. Die Suche filtert die Liste. Eigene Schriften lädst du unter Extras → Schriften (Systemschriften am PC ebenfalls).</p><p><b>Stile:</b> ein Fingertipp setzt fertige Looks wie Neon, Gold, Chrom, Comic, Retro 3D, Aufkleber, Feuer, Eis, Prägung oder Bogen. Danach kannst du alles weiter anpassen.</p><p><b>Effekte:</b> Füllung (Verlauf, Regenbogen, Gold, Chrom, Muster), doppelte Kontur, Schatten, Leuchten, 3D-Tiefe und lange Schatten, Relief und Glanz, Bogen-Text, Buchstaben- und Zeilenabstand, Groß-/Kleinschreibung, Unter-/Durchstreichen und eine Hintergrundfläche (Schild). Ein Tipp auf die Vorschau wechselt deren Hintergrund.</p>`])}catch(e){}
+/* ===================== Text bearbeitbar, Schriften dauerhaft, Rechtsklick-Menü, Ausschneiden-Varianten ===================== */
+/* --- Schriften: als ArrayBuffer speichern, dauerhaften Speicher anfragen, Systemschriften merken --- */
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+async function fReg(rec){const buf=rec.buf||(rec.blob&&await rec.blob.arrayBuffer());const ff=new FontFace(rec.family,buf.slice(0));await ff.load();document.fonts.add(ff);const v='"'+rec.family+'", sans-serif';if(!FONTS.some(x=>x[0]===v))FONTS.push([v,rec.family+' ★'])}
+fAddFiles=async function(files){let n=0;for(const f of files){if(!/\.(ttf|otf|woff2?|ttc)$/i.test(f.name)){toast('Nur TTF, OTF, WOFF, WOFF2: '+f.name);continue}
+ const fam=f.name.replace(/\.[^.]+$/,'').replace(/[-_](regular|bold|italic)$/i,'').replace(/["\\]/g,'').slice(0,60);let buf;try{buf=await f.arrayBuffer()}catch(e){toast('Schrift nicht lesbar: '+f.name);continue}
+ const rec={family:fam,buf,name:f.name,size:f.size};try{await fReg(rec);const ok=await fPut(rec);if(!ok)toast('Schrift geladen, konnte aber nicht dauerhaft gespeichert werden');if(!FDB.list.some(x=>x.family===fam))FDB.list.push(rec);n++}catch(e){toast('Schrift nicht lesbar: '+f.name)}}
+ if(n)toast(n+(n>1?' Schriften':' Schrift')+' gespeichert – im Text-Werkzeug unter ★ wählbar')};
+try{const sf=JSON.parse(localStorage.getItem('dtmSysFonts')||'[]');for(const f of sf){const v='"'+f+'", sans-serif';if(!FONTS.some(x=>x[0]===v))FONTS.push([v,f])}}catch(e){}
+(function(){const q=window.queryLocalFonts;if(!q)return;window.queryLocalFonts=async function(){const l=await q.apply(this,arguments);try{localStorage.setItem('dtmSysFonts',JSON.stringify([...new Set(l.map(f=>f.family))].slice(0,3000)))}catch(e){}return l}})();
+/* Geladene Schriften erneut laden (falls beim Start noch nichts fertig war) */
+setTimeout(()=>{try{if(FDB.list&&FDB.list.length&&!FONTS.some(x=>/★$/.test(x[1])))fLoadAll()}catch(e){}},1500);
+
+/* --- Textebenen --- */
+function textLayerAt(p){const r=Math.max(2,6/S.zoom);for(let i=S.layers.length-1;i>=0;i--){const l=S.layers[i];if(!l.txt||!l.vis)continue;try{const x=Math.max(0,Math.floor(p.x-r)),y=Math.max(0,Math.floor(p.y-r)),w=Math.min(S.w-x,Math.ceil(2*r)),h=Math.min(S.h-y,Math.ceil(2*r));if(w<=0||h<=0)continue;const d=cx(l.c).getImageData(x,y,w,h).data;for(let k=3;k<d.length;k+=4)if(d[k]>8)return l}catch(e){}}return null}
+function editTextLayer(l){l=l||AL();if(!l||!l.txt){toast('Das ist keine Textebene');return}tfCommit();S.ai=S.layers.indexOf(l);renderLayers();textDialog({x:l.txt.cx,y:l.txt.cy},l)}
+var _pushU1=pushU;pushU=function(en,key){try{for(const x of(Array.isArray(en)?en:[en])){if(x&&x.t==='px'){const l=S.layers.find(L=>L.c===x.c);if(l&&l.txt)l.txt.dirty=true}}}catch(e){}return _pushU1.apply(this,arguments)};
+var _rl2=renderLayers;renderLayers=function(){_rl2();try{const rows=document.querySelectorAll('#layerList .lr');const n=S.layers.length;rows.forEach((row,k)=>{const i=n-1-k,l=S.layers[i];if(!l||!l.txt)return;const more=row.querySelector('button:last-child');const b=H('button',{class:'ib',title:'Text bearbeiten (auch Doppelklick auf den Text)',style:'font-size:15px;font-weight:700',onclick:e=>{e.stopPropagation();editTextLayer(l)}},'T');row.insertBefore(b,more)})}catch(e){}};
+var _ser2=serialize;serialize=async function(){const p=await _ser2();for(let i=0;i<S.layers.length;i++)if(S.layers[i].txt&&p.layers[i])p.layers[i].txt=S.layers[i].txt;return p};
+var _rec2=recOf;recOf=async function(s){const p=await _rec2(s);for(let i=0;i<s.layers.length;i++)if(s.layers[i].txt&&p.layers[i])p.layers[i].txt=s.layers[i].txt;return p};
+var _des2=deserialize;deserialize=async function(p){await _des2(p);for(let i=0;i<S.layers.length;i++){const q=p.layers[i]&&p.layers[i].txt;if(q)S.layers[i].txt=q}renderLayers()};
+try{const ei=MENUS['Ebene'].findIndex(x=>x&&x[0]==='Eigenschaften…');MENUS['Ebene'].splice(ei+1,0,['Text bearbeiten…',()=>editTextLayer()]);buildMenubar()}catch(e){}
+stage.addEventListener('dblclick',e=>{if(!hasDoc())return;stageRect=stage.getBoundingClientRect();const p=evP(e);const l=textLayerAt(p);if(l){e.preventDefault();editTextLayer(l)}});
+
+/* --- Ausschneiden / Einfügen: Varianten --- */
+function cutToLayer(){if(!hasDoc())return;if(!S.sel){toast('Erst etwas auswählen');return}tfCommit();const src=AL();const c=cloneC(src.c);const g=cx(c);g.globalCompositeOperation='destination-in';g.drawImage(S.sel.m,0,0);pushU(docE());const l=newLayer((src.name||'Ebene')+' Ausschnitt');l.x.drawImage(c,0,0);Object.assign(l,{op:src.op});const sg=src.x;sg.save();sg.globalCompositeOperation='destination-out';sg.drawImage(S.sel.m,0,0);sg.restore();S.layers.splice(S.ai+1,0,l);S.ai++;afterChange(true);toast('Ausgeschnitten in neue Ebene')}
+function pasteCenter(){if(!CLIP){toast('Zwischenablage leer');return}pushU(docE());const bb=alphaBBox(CLIP);const l=newLayer('Eingefügt');if(bb){const dx=Math.round(S.w/2-(bb.x+bb.w/2)),dy=Math.round(S.h/2-(bb.y+bb.h/2));l.x.drawImage(CLIP,dx,dy)}else l.x.drawImage(CLIP,0,0);S.layers.splice(S.ai+1,0,l);S.ai++;afterChange(true);setTool('move');tfStart()}
+function pasteClip(){if(!CLIP){toast('Zwischenablage leer');return}pushU(docE());const l=newLayer('Eingefügt');l.x.drawImage(CLIP,0,0);S.layers.splice(S.ai+1,0,l);S.ai++;afterChange(true);setTool('move');tfStart()}
+try{const bi=MENUS['Bearbeiten'].findIndex(x=>x&&x[0]==='Kopieren');MENUS['Bearbeiten'].splice(bi+1,0,['Ausschneiden in neue Ebene',cutToLayer,'Strg+Umschalt+J'],['Einfügen in Bildmitte',pasteCenter]);buildMenubar()}catch(e){}
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!hasDoc())return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='j'){e.preventDefault();e.shiftKey?cutToLayer():copySel(false,true)}});
+
+/* --- Rechtsklick-Menü --- */
+var CTX=null;
+function ctxClose(){if(CTX){CTX.remove();CTX=null}}
+function ctxOpen(x,y,items){ctxClose();const m=H('div',{id:'ctxMenu',style:'position:fixed;z-index:9999;min-width:220px;max-width:300px;max-height:80vh;overflow:auto;background:var(--panel,#25262b);border:1px solid var(--line,#3a3c44);border-radius:10px;padding:5px;box-shadow:0 10px 30px rgba(0,0,0,.45);font-size:14px'});
+ for(const it of items){if(it==='-'){m.append(H('div',{style:'height:1px;background:var(--line,#3a3c44);margin:4px 6px'}));continue}if(it.h){m.append(H('div',{style:'padding:4px 10px;font-size:11px;color:var(--dim,#999);text-transform:uppercase'},it.h));continue}
+  const dis=it[3]===false;m.append(H('button',{class:'mi',style:'display:flex;width:100%;justify-content:space-between;gap:16px;text-align:left;'+(dis?'opacity:.4;pointer-events:none':''),onclick:()=>{ctxClose();try{it[1]()}catch(e){console.error(e)}}},H('span',{},it[0]),it[2]?H('small',{style:'color:var(--dim,#999)'},it[2]):''))}
+ document.body.append(m);CTX=m;const r=m.getBoundingClientRect();m.style.left=Math.max(4,Math.min(x,innerWidth-r.width-4))+'px';m.style.top=Math.max(4,Math.min(y,innerHeight-r.height-4))+'px'}
+document.addEventListener('pointerdown',e=>{if(CTX&&!CTX.contains(e.target))ctxClose()},true);
+window.addEventListener('blur',ctxClose);document.addEventListener('keydown',e=>{if(e.key==='Escape')ctxClose()});
+function ctxItems(p){const l=AL(),has=!!S.sel,tl=p&&textLayerAt(p),L=[];
+ L.push(['Rückgängig',undo,'Strg+Z',UNDO.length>0],['Wiederholen',redo,'Strg+Y',REDO.length>0],'-');
+ if(tl)L.push(['Text bearbeiten…',()=>editTextLayer(tl),'Doppelklick'],'-');
+ L.push(['Ausschneiden',()=>copySel(true),'Strg+X',has||!!l],['Kopieren',()=>copySel(false),'Strg+C',has||!!l],['Einfügen',pasteClip,'Strg+V',!!CLIP],['Einfügen in Bildmitte',pasteCenter,'',!!CLIP]);
+ if(has)L.push('-',{h:'Auswahl'},['Neue Ebene durch Kopieren',()=>copySel(false,true),'Strg+J'],['Neue Ebene durch Ausschneiden',cutToLayer,'Strg+Umschalt+J'],['Auswahl umkehren',selInvert],['Auswahl aufheben',selNone,'Strg+D'],['Inhalt löschen',clearLayer,'Entf']);
+ else L.push('-',['Alles auswählen',selAll,'Strg+A']);
+ L.push('-',{h:'Ebene'},['Ebene duplizieren',dupLayer],['Neue Ebene',()=>addLayer()],['Nach oben',()=>moveLayer(1)],['Nach unten',()=>moveLayer(-1)],['Mit darunter zusammenfügen',mergeDown,'',S.ai>0]);
+ if(l&&l.parts)L.push(['⛓ Zusammenfügen trennen',()=>splitLayer()]);
+ L.push(['Transformieren',()=>{setTool('move');tfStart()}],['Eigenschaften…',()=>layerDlg()],'-');
+ if(p)L.push(['Farbe hier aufnehmen',()=>{const c=sampleColor(p.x,p.y);if(c){setColor(c);toast('Farbe aufgenommen')}}]);
+ L.push(['Ansicht einpassen',fitView,'Strg+0'],['Zoom 100 %',()=>zoomTo(1)]);return L}
+stage.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===2){e.preventDefault();e.stopImmediatePropagation()}},true);
+stage.addEventListener('contextmenu',e=>{e.preventDefault();if(!hasDoc())return;stageRect=stage.getBoundingClientRect();tfCommit&&0;const p=evP(e);ctxOpen(e.clientX,e.clientY,ctxItems(p))});
+document.addEventListener('contextmenu',e=>{const row=e.target.closest&&e.target.closest('#layerList .lr');if(!row||!hasDoc())return;e.preventDefault();const rows=[...document.querySelectorAll('#layerList .lr')];const k=rows.indexOf(row);if(k>=0){const i=S.layers.length-1-k;if(i!==S.ai){tfCommit();S.ai=i;renderLayers()}}ctxOpen(e.clientX,e.clientY,ctxItems(null))});
+try{MANUAL.push(['Rechtsklick-Menü',`<p>Mit der <b>rechten Maustaste</b> (am PC) auf das Bild oder auf eine Ebene öffnet sich ein Menü: Rückgängig, Ausschneiden, Kopieren, Einfügen, Auswahl umkehren, Neue Ebene durch Kopieren oder Ausschneiden, Ebene duplizieren, Zusammenfügen und Trennen, Transformieren, Farbe aufnehmen und mehr. Steht der Zeiger auf einem Text, gibt es zusätzlich <i>Text bearbeiten</i>.</p><p>Tastenkürzel: <b>Strg+J</b> neue Ebene durch Kopieren, <b>Strg+Umschalt+J</b> neue Ebene durch Ausschneiden.</p>`],['Text nachträglich ändern',`<p>Text bleibt bearbeitbar: Doppelklick auf den Text, Text-Werkzeug auf den Text tippen, der <b>T</b>-Knopf in der Ebenenliste oder <i>Ebene → Text bearbeiten</i>. Schrift, Stil und Wortlaut lassen sich ändern, der Text behält seine Mitte. Hast du die Textebene danach bemalt, werden diese Änderungen beim Bearbeiten ersetzt (Rückgängig bringt sie zurück). Die Textdaten bleiben beim Speichern erhalten.</p><p>Eigene Schriften (Extras → Schriften) werden dauerhaft auf dem Gerät gespeichert.</p>`])}catch(e){}
+/* ===================== Zuschneiden, Farbbereich, Körnung, Vignette, Pfeiltasten, docOp mit Ebenen-Teilen ===================== */
+/* docOp: Ebenen-Teile (⛓) mitdrehen/skalieren, damit Trennen nach Größenänderung klappt */
+function docOp(nw,nh,fn,dpi){tfCommit();pushU(docE());
+ const tr=c=>{const n=mk(nw,nh),g=cx(n);g.imageSmoothingEnabled=true;try{g.imageSmoothingQuality='high'}catch(e){}fn(g,c);return n};
+ const trp=p=>p&&p.recs?{dirty:p.dirty,recs:p.recs.map(r=>Object.assign({},r,{c:tr(r.c),parts:trp(r.parts)}))}:null;
+ for(const l of S.layers){const c=tr(l.c);l.c=c;l.x=cx(c);if(l.parts)l.parts=trp(l.parts)}
+ S.w=nw;S.h=nh;if(dpi)S.dpi=dpi;S.sel=null;auxResize();afterChange(true);fitView()}
+
+/* --- Zuschneiden --- */
+const CROP_AR=[['Frei',0],['Original',-1],['1:1',1],['4:3',4/3],['3:2',3/2],['16:9',16/9],['5:4',5/4],['A4 (√2)',Math.SQRT2],['Karte 85×55',85/55]];
+function cropDlg(){if(!hasDoc())return;tfCommit();const src=flatten();const maxW=Math.min(640,innerWidth-70),maxH=Math.max(220,innerHeight-420);const sc=Math.min(maxW/S.w,maxH/S.h);const pw=Math.max(60,Math.round(S.w*sc)),ph=Math.max(60,Math.round(S.h*sc));
+ const st={x:0,y:0,w:S.w,h:S.h,ang:0,ar:0,flip:false,drag:null};
+ const cv=H('canvas',{width:pw,height:ph,style:'width:'+pw+'px;height:'+ph+'px;touch-action:none;cursor:crosshair;border-radius:6px;background:#222;max-width:100%'});
+ const info=H('div',{style:'text-align:center;color:var(--dim);font-size:13px'});const g=cx(cv);
+ const arNum=()=>{let a=CROP_AR[st.ar][1];if(a===-1)a=S.w/S.h;if(a&&st.flip)a=1/a;return a};
+ const clampR=()=>{st.w=Math.max(8,Math.min(S.w,st.w));st.h=Math.max(8,Math.min(S.h,st.h));st.x=Math.max(0,Math.min(S.w-st.w,st.x));st.y=Math.max(0,Math.min(S.h-st.h,st.y))};
+ const fitAR=()=>{const a=arNum();if(!a)return;const cxp=st.x+st.w/2,cyp=st.y+st.h/2;let w=st.w,h=w/a;if(h>S.h){h=S.h;w=h*a}if(w>S.w){w=S.w;h=w/a}st.w=w;st.h=h;st.x=cxp-w/2;st.y=cyp-h/2;clampR()};
+ const draw=()=>{g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,pw,ph);g.fillStyle='#222';g.fillRect(0,0,pw,ph);g.save();g.translate(pw/2,ph/2);g.rotate(st.ang*Math.PI/180);g.translate(-pw/2,-ph/2);g.drawImage(src,0,0,pw,ph);g.restore();
+  const x=st.x*sc,y=st.y*sc,w=st.w*sc,h=st.h*sc;g.fillStyle='rgba(0,0,0,.6)';g.beginPath();g.rect(0,0,pw,ph);g.rect(x,y,w,h);g.fill('evenodd');g.strokeStyle='#fff';g.lineWidth=1.5;g.strokeRect(x+.5,y+.5,w,h);
+  g.lineWidth=.6;g.strokeStyle='rgba(255,255,255,.55)';g.beginPath();for(let i=1;i<3;i++){g.moveTo(x+w*i/3,y);g.lineTo(x+w*i/3,y+h);g.moveTo(x,y+h*i/3);g.lineTo(x+w,y+h*i/3)}g.stroke();
+  g.fillStyle='#fff';g.strokeStyle='#4f8cff';g.lineWidth=2;for(const[hx,hy]of hp(x,y,w,h)){g.beginPath();g.rect(hx-6,hy-6,12,12);g.fill();g.stroke()}
+  info.textContent=Math.round(st.w)+' × '+Math.round(st.h)+' px'+(st.ang?'  ·  Drehung '+st.ang.toFixed(1)+'°':'')};
+ const hp=(x,y,w,h)=>[[x,y],[x+w/2,y],[x+w,y],[x+w,y+h/2],[x+w,y+h],[x+w/2,y+h],[x,y+h],[x,y+h/2]];
+ const pos=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*pw/r.width/sc,y:(e.clientY-r.top)*ph/r.height/sc}};
+ cv.addEventListener('pointerdown',e=>{e.preventDefault();cv.setPointerCapture(e.pointerId);const p=pos(e),x=st.x*sc,y=st.y*sc,w=st.w*sc,h=st.h*sc;const r=cv.getBoundingClientRect(),k=r.width/pw;let hit=-1;hp(x,y,w,h).forEach(([hx,hy],i)=>{if(hit<0&&Math.hypot(hx*k-p.x*sc*k,hy*k-p.y*sc*k)<18)hit=i});
+  if(hit>=0)st.drag={m:'h',i:hit,r:{x:st.x,y:st.y,w:st.w,h:st.h}};else if(p.x>=st.x&&p.x<=st.x+st.w&&p.y>=st.y&&p.y<=st.y+st.h)st.drag={m:'m',dx:p.x-st.x,dy:p.y-st.y};else{st.drag={m:'n',x0:p.x,y0:p.y};st.x=p.x;st.y=p.y;st.w=8;st.h=8}});
+ cv.addEventListener('pointermove',e=>{const d=st.drag;if(!d)return;const p=pos(e);p.x=Math.max(0,Math.min(S.w,p.x));p.y=Math.max(0,Math.min(S.h,p.y));const a=arNum();
+  if(d.m==='m'){st.x=p.x-d.dx;st.y=p.y-d.dy;clampR()}
+  else if(d.m==='n'){let x0=d.x0,y0=d.y0,w=p.x-x0,h=p.y-y0;if(a){h=Math.sign(h||1)*Math.abs(w)/a}let nx=Math.min(x0,x0+w),ny=Math.min(y0,y0+h);st.x=nx;st.y=ny;st.w=Math.abs(w);st.h=Math.abs(h);if(st.x<0||st.y<0||st.x+st.w>S.w||st.y+st.h>S.h){st.w=Math.min(st.w,S.w);st.h=Math.min(st.h,S.h);clampR()}}
+  else{const r=d.r,i=d.i;let L=r.x,T=r.y,R=r.x+r.w,B=r.y+r.h;if([0,6,7].includes(i))L=Math.min(p.x,R-8);if([2,3,4].includes(i))R=Math.max(p.x,L+8);if([0,1,2].includes(i))T=Math.min(p.y,B-8);if([4,5,6].includes(i))B=Math.max(p.y,T+8);
+   if(a){const corner=[0,2,4,6].includes(i);let w=R-L,h=B-T;if(corner||i===1||i===5){h=w/a;if(i===1||i===5){w=(B-T)*a;h=B-T}}else{w=(B-T)*a;h=B-T}
+    if(i===1||i===5||i===3||i===7){const cxp=(L+R)/2,cyp=(T+B)/2;if(i===1||i===5){const hh=B-T;w=hh*a;L=cxp-w/2;R=cxp+w/2}else{const ww=R-L;h=ww/a;T=cyp-h/2;B=cyp+h/2}}else{if([0,6].includes(i))L=R-w;else R=L+w;if([0,2].includes(i))T=B-h;else B=T+h}}
+   st.x=L;st.y=T;st.w=R-L;st.h=B-T;if(st.x<0){st.w+=st.x;st.x=0}if(st.y<0){st.h+=st.y;st.y=0}if(st.x+st.w>S.w)st.w=S.w-st.x;if(st.y+st.h>S.h)st.h=S.h-st.y;if(a){const w2=Math.min(st.w,st.h*a);st.w=w2;st.h=w2/a}}
+  draw()});
+ cv.addEventListener('pointerup',()=>{st.drag=null});cv.addEventListener('pointercancel',()=>{st.drag=null});
+ const arSel=H('select',{onchange:e=>{st.ar=+e.target.value;fitAR();draw()}},CROP_AR.map((a,i)=>H('option',{value:i},a[0])));
+ const angIn=H('input',{type:'range',min:-45,max:45,step:.1,value:0,style:'flex:1',oninput:e=>{st.ang=+e.target.value;angNum.textContent=st.ang.toFixed(1)+'°';draw()}});const angNum=H('span',{style:'min-width:48px;text-align:right'},'0.0°');
+ const inscribe=()=>{const th=st.ang*Math.PI/180;if(!th)return;const a=st.w/st.h,cxp=S.w/2,cyp=S.h/2;const ok=(w,h)=>{for(const[sx,sy]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const dx=sx*w/2+(st.x+st.w/2-cxp),dy=sy*h/2+(st.y+st.h/2-cyp);const rx=dx*Math.cos(-th)-dy*Math.sin(-th),ry=dx*Math.sin(-th)+dy*Math.cos(-th);if(Math.abs(rx)>S.w/2||Math.abs(ry)>S.h/2)return false}return true};let lo=8,hi=Math.min(S.w,S.h*a);for(let i=0;i<30;i++){const m=(lo+hi)/2;ok(m,m/a)?lo=m:hi=m}st.x+=(st.w-lo)/2;st.y+=(st.h-lo/a)/2;st.w=lo;st.h=lo/a;draw()};
+ modal('Zuschneiden',[H('div',{style:'display:flex;flex-direction:column;gap:10px;align-items:center;max-width:100%'},cv,info,
+  H('div',{class:'fr',style:'width:100%;flex-wrap:wrap;gap:8px'},H('label',{},'Seitenverhältnis'),arSel,H('button',{title:'Hoch/Quer tauschen',onclick:()=>{st.flip=!st.flip;if(arNum()){const w=st.w;st.w=st.h;st.h=w}fitAR();draw()}},'⇄ Hoch/Quer'),H('button',{onclick:()=>{st.x=0;st.y=0;st.w=S.w;st.h=S.h;draw()}},'Alles')),
+  H('div',{class:'fr',style:'width:100%;gap:8px'},H('label',{},'Gerade ausrichten'),angIn,angNum,H('button',{title:'Rechteck so groß wie möglich ohne leere Ecken',onclick:inscribe},'Ecken füllen')),
+  H('div',{style:'font-size:12px;color:var(--dim);text-align:center'},'Rahmen ziehen oder an den Griffen ändern. Der Bildinhalt aller Ebenen wird zugeschnitten.'))],
+  [['Abbrechen'],['Zuschneiden',()=>{const x=Math.round(st.x),y=Math.round(st.y),w=Math.max(1,Math.round(st.w)),h=Math.max(1,Math.round(st.h)),th=st.ang*Math.PI/180;if(w===S.w&&h===S.h&&!th)return;const W=S.w,Hh=S.h;docOp(w,h,(gg,c)=>{gg.translate(-x,-y);gg.translate(W/2,Hh/2);gg.rotate(th);gg.translate(-W/2,-Hh/2);gg.drawImage(c,0,0)});toast('Zugeschnitten auf '+w+' × '+h+' px')},'pri']]);draw()}
+
+/* --- Farbbereich auswählen --- */
+function colorRangeDlg(){if(!hasDoc())return;tfCommit();const src=flatten();const maxW=Math.min(560,innerWidth-70),maxH=Math.max(200,innerHeight-430);const sc=Math.min(maxW/S.w,maxH/S.h,1);const pw=Math.max(40,Math.round(S.w*sc)),ph=Math.max(40,Math.round(S.h*sc));
+ const small=mk(pw,ph);cx(small).drawImage(src,0,0,pw,ph);const sd=cx(small).getImageData(0,0,pw,ph).data;
+ const o={col:hexOf(S.fg),tol:40,soft:20,mode:'new'};const cv=H('canvas',{width:pw,height:ph,style:'width:'+pw+'px;max-width:100%;cursor:crosshair;border-radius:6px;touch-action:none'});const info=H('div',{style:'text-align:center;color:var(--dim);font-size:13px'},'Tippe aufs Bild, um die Farbe aufzunehmen.');
+ const calc=(d,n,out)=>{const [r0,g0,b0]=txHexRgb(o.col);let cnt=0;for(let i=0;i<n;i++){const j=i*4,dr=d[j]-r0,dg=d[j+1]-g0,db=d[j+2]-b0,dist=Math.sqrt(dr*dr+dg*dg+db*db)/441.7*100;let a=dist<=o.tol?1:o.soft>0?Math.max(0,1-(dist-o.tol)/o.soft):0;if(d[j+3]<8)a=0;if(out){out[j]=255;out[j+1]=255;out[j+2]=255;out[j+3]=Math.round(a*255)}if(a>.5)cnt++}return cnt};
+ const draw=()=>{const g=cx(cv);g.drawImage(small,0,0);const id=g.getImageData(0,0,pw,ph),ov=new Uint8ClampedArray(sd.length);const cnt=calc(sd,pw*ph,ov);const d=id.data;for(let i=0;i<d.length;i+=4){const a=ov[i+3]/255;if(a>0){d[i]=d[i]*(1-.55*a)+255*.55*a;d[i+1]=d[i+1]*(1-.55*a);d[i+2]=d[i+2]*(1-.55*a)+80*.55*a}}g.putImageData(id,0,0);info.textContent=Math.round(cnt/(pw*ph)*100)+' % des Bildes ausgewählt'};
+ cv.onpointerdown=e=>{const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*pw/r.width),y=Math.floor((e.clientY-r.top)*ph/r.height),j=(y*pw+x)*4;if(j>=0&&j<sd.length){o.col=hexOf([sd[j],sd[j+1],sd[j+2]]);col.value=o.col;draw()}};
+ const col=H('input',{type:'color',value:o.col,oninput:e=>{o.col=e.target.value;draw()},style:'width:56px;height:34px;padding:0'});
+ modal('Farbbereich auswählen',[H('div',{style:'display:flex;flex-direction:column;gap:10px;align-items:center'},cv,info,H('div',{class:'fr',style:'width:100%'},H('label',{},'Farbe'),col),numRow('Toleranz %',o,'tol',0,100,1,draw),numRow('Weiche Kante %',o,'soft',0,60,1,draw),H('div',{class:'fr',style:'width:100%'},H('label',{},'Auswahl'),tgl([['new','Neu'],['add','Hinzufügen'],['sub','Abziehen']],o,'mode',()=>{})))],
+  [['Abbrechen'],['Auswählen',()=>{const full=cx(src).getImageData(0,0,S.w,S.h),m=mk(S.w,S.h),mg=cx(m),out=mg.createImageData(S.w,S.h);const cnt=calc(full.data,S.w*S.h,out.data);mg.putImageData(out,0,0);if(!cnt){toast('Keine Pixel in diesem Farbbereich');return false}pushU(docE());combineSel(g=>g.drawImage(m,0,0),o.mode);toast('Farbbereich ausgewählt')},'pri']]);draw()}
+
+/* --- Filter: Körnung, Vignette --- */
+Object.assign(FILTERS,{
+ grain:{n:'Körnung / Rauschen hinzufügen',p:[['a','Stärke',0,100,25],['c','Farbrauschen',0,100,0]],f(d,w,h,p){const a=p.a*1.6,c=p.c/100,nz=()=>Math.random()+Math.random()+Math.random()-1.5;for(let i=0;i<d.length;i+=4){const n=nz()*a;d[i]+=n+(nz()*a-n)*c;d[i+1]+=n+(nz()*a-n)*c;d[i+2]+=n+(nz()*a-n)*c}}},
+ vign:{n:'Vignette (Randabdunklung)',p:[['a','Stärke (− = aufhellen)',-100,100,45],['r','Größe %',10,100,70],['s','Weichheit %',1,100,60]],f(d,w,h,p){const cxp=w/2,cyp=h/2,R=Math.hypot(cxp,cyp),r0=R*p.r/100*.9,sp=Math.max(1,R*p.s/100),k=p.a/100;for(let y=0;y<h;y++){for(let x=0;x<w;x++){const dist=Math.hypot(x-cxp,y-cyp);let t=(dist-r0)/sp;t=t<0?0:t>1?1:t;t=t*t*(3-2*t);const i=(y*w+x)*4;if(k>=0){const f=1-k*t;d[i]*=f;d[i+1]*=f;d[i+2]*=f}else{const f=-k*t*255;d[i]+=(255-d[i])*(-k*t);d[i+1]+=(255-d[i+1])*(-k*t);d[i+2]+=(255-d[i+2])*(-k*t)}}}}}});
+var _fmX=filterMenu;filterMenu=function(){const a=_fmX();a.push({h:'Neu'},['Körnung / Rauschen hinzufügen…',()=>filterDlg('grain')],['Vignette…',()=>filterDlg('vign')]);return a};
+
+/* --- Menüs, Tasten --- */
+try{const bi=MENUS['Bild'].findIndex(x=>x&&/Auf Auswahl zuschneiden/.test(x[0]));MENUS['Bild'].splice(bi,0,['Zuschneiden… (Rahmen, Seitenverhältnis, gerade ausrichten)',cropDlg,'C']);
+ const ai=MENUS['Auswahl'].findIndex(x=>x&&/Auswahl aus Ebene/.test(x[0]));MENUS['Auswahl'].splice(ai,0,['Farbbereich auswählen…',colorRangeDlg]);buildMenubar()}catch(e){}
+document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||!hasDoc()||$('#modalWrap').classList.contains('show'))return;const k=e.key;
+ if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&k.toLowerCase()==='c'){e.preventDefault();cropDlg();return}
+ if(S.tool==='move'&&k.startsWith('Arrow')&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!TF.on&&!tfStart())return;const st=e.shiftKey?10:1;if(k==='ArrowLeft')TF.tx-=st;if(k==='ArrowRight')TF.tx+=st;if(k==='ArrowUp')TF.ty-=st;if(k==='ArrowDown')TF.ty+=st;tfApply();renderOpts&&0}});
+try{const li=MENUS['Ebene'];MANUAL.push(['Zuschneiden, Farbbereich, Körnung',`<p><b>Zuschneiden</b> (Bild → Zuschneiden oder Taste <b>C</b>): Rahmen aufziehen, an den Griffen ändern, Seitenverhältnis wählen (1:1, 4:3, 16:9 …), Hoch/Quer tauschen und mit dem Regler das Bild <b>gerade ausrichten</b>. „Ecken füllen“ vergrößert den Rahmen so, dass keine leeren Ecken entstehen. Alle Ebenen werden zugeschnitten.</p><p><b>Farbbereich auswählen</b> (Auswahl-Menü): Farbe im Bild antippen, Toleranz und weiche Kante einstellen – alle ähnlichen Farben werden ausgewählt.</p><p><b>Körnung</b> und <b>Vignette</b> findest du im Filter-Menü. Im Verschieben-Werkzeug bewegen die <b>Pfeiltasten</b> die Ebene um 1 px (mit Umschalt 10 px).</p>`])}catch(e){}
+try{MANUAL.push(['Drucker auslesen (Tinte, Seitenzähler, Tintenkissen)',`<p>Extras → <b>Epson-Wartung</b> → Verbinden (WLAN oder USB). Danach siehst du den <b>Füllstand des Resttinten-Kissens</b> in Prozent und – über WLAN – die <b>Tintenstände</b> jeder Farbe, den <b>Seitenzähler</b>, Status, Meldung am Display, Seriennummer, MAC-Adresse und die Betriebszeit. „Alle Werte neu lesen“ aktualisiert alles. Über USB gibt es nur die Statusdaten des Druckers; ob dort Tintenstände dabei sind, hängt vom Modell ab.</p>`])}catch(e){}
+/* ===================== DTF-RIP: Weiß-Modi, Tintenverbrauch, Testbild ===================== */
+var _wm0=whiteMask;
+whiteMask=function(c,W,dpi,cut){const mode=W.wmode||'sil';if(mode==='sil')return _wm0(c,W,dpi,cut);
+ const W0=Object.assign({},W,{dx:0,dy:0});const base=_wm0(c,W0,dpi,cut),w=c.width,h=c.height,cg=cx(c),bg=cx(base);const vp=Math.round(255*(1-W.dens/100));const dk=(W.dark==null?40:W.dark)/100,thr=(W.thr==null?85:W.thr)/100;
+ for(let y=0;y<h;y+=256){const hh=Math.min(256,h-y),ci=cg.getImageData(0,y,w,hh).data,bi=bg.getImageData(0,y,w,hh),d=bi.data;
+  for(let i=0;i<d.length;i+=4){const lum=(ci[i]*.3+ci[i+1]*.59+ci[i+2]*.11)/255;
+   if(mode==='sparse'){if(d[i]<255){const f=dk+(1-dk)*lum;const v=255-(255-d[i])*f;d[i]=d[i+1]=d[i+2]=v}}
+   else if(mode==='img'){const a=ci[i+3]/255;let t=Math.max(0,Math.min(1,(lum-thr)/.1))*Math.min(1,a*2);const v=255-(255-vp)*t;d[i]=d[i+1]=d[i+2]=v}}
+  bg.putImageData(bi,0,y)}
+ const out=mk(w,h),og=cx(out);og.fillStyle='#fff';og.fillRect(0,0,w,h);og.drawImage(base,Math.round(W.dx/25.4*dpi),Math.round(W.dy/25.4*dpi));return out};
+function whiteExtraUI(W,rv){return[H('div',{class:'fr'},H('label',{},'Weiß-Aufbau'),tgl([['sil','Silhouette (Standard)'],['sparse','Sparsam'],['img','Nur Weiß aus Bild']],W,'wmode',rv)),
+ H('div',{class:'note'},({sil:'Weiß überall dort, wo das Motiv Farbe hat – volle Deckkraft.',sparse:'Spart Weißtinte: unter hellen Farben volles Weiß, unter dunklen Farben nur der eingestellte Anteil.',img:'Weiß wird nur dort gedruckt, wo das Bild selbst weiß/sehr hell ist (z. B. weiße Schrift auf dunklem Stoff). Dort ist die Farbe dann leer.'})[W.wmode||'sil']),
+ numRow('„Sparsam“: Weiß unter Dunkel (%)',W,'dark',0,100,1,rv),numRow('„Nur Weiß aus Bild“: Helligkeits-Schwelle (%)',W,'thr',50,99,1,rv)]}
+
+/* --- Tintenverbrauch schätzen --- */
+function inkUsageDlg(){if(!hasDoc()){toast('Erst ein Bild öffnen');return}const P=ripCur();let st={};try{st=JSON.parse(localStorage.getItem('dtmInkCost')||'{}')}catch(e){}
+ const cfg=Object.assign({mlc:7,mlw:11,pc:35,pw:35},st);const o0=_prodO||newProdState();const body=H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(460px,80vw)'});let res=null;
+ const show=()=>{body.innerHTML='';body.append(H('div',{style:'font-size:12.5px;color:var(--dim);line-height:1.45'},'Schätzung für das aktuelle Bild mit den Einstellungen aus „Drucken & Druckvorbereitung“ und deinem Tinten-Profil. Die Werte unten sind Erfahrungswerte, die du an deinen Drucker anpasst.'),
+  numRow('Farbtinte: ml je m² bei 100 %',cfg,'mlc',1,40,.5,()=>{save();show()}),numRow('Weißtinte: ml je m² bei 100 %',cfg,'mlw',1,60,.5,()=>{save();show()}),numRow('Preis Farbtinte (€ je 100 ml)',cfg,'pc',1,200,1,()=>{save();show()}),numRow('Preis Weißtinte (€ je 100 ml)',cfg,'pw',1,200,1,()=>{save();show()}));
+  if(!res){body.append(H('div',{},'Berechne …'));return}
+  let tot=0,cost=0;const rows=res.rows.map(r=>{const ml=r.cov*res.m2*(r.w?cfg.mlw:cfg.mlc),eur=ml/100*(r.w?cfg.pw:cfg.pc);tot+=ml;cost+=eur;return H('div',{style:'display:flex;justify-content:space-between;gap:10px;font-size:13px'},H('span',{},r.label),H('span',{},Math.round(r.cov*100)+' % Fläche'),H('b',{},ml.toFixed(2)+' ml'),H('span',{style:'color:var(--dim)'},eur.toFixed(2)+' €'))});
+  body.append(H('div',{style:'font-size:13px'},'Druckfläche inkl. Rand: '+res.wcm.toFixed(1)+' × '+res.hcm.toFixed(1)+' cm'),...rows,H('div',{style:'display:flex;justify-content:space-between;font-weight:700;border-top:1px solid var(--line);padding-top:6px'},H('span',{},'Gesamt'),H('span',{},tot.toFixed(2)+' ml  ·  '+cost.toFixed(2)+' €')))};
+ const save=()=>{try{localStorage.setItem('dtmInkCost',JSON.stringify(cfg))}catch(e){}};
+ modal('Tintenverbrauch schätzen',[body],[['Schließen']]);show();
+ setTimeout(async()=>{const oldSep=P.sep;try{P.sep=true;const o=Object.assign({},o0,{dpi:Math.min(o0.dpi||300,90),mode:'dtf',white:true,rip:true});const r=await produce(o,false);const rows=[];let cnt=0;for(const ch of(r.channels||[])){const cc=ch.make();if(!cc)continue;const g=cx(cc),d=g.getImageData(0,0,cc.width,cc.height).data;let sum=0;for(let i=0;i<d.length;i+=4)sum+=255-d[i];const cov=sum/(d.length/4)/255;rows.push({label:ch.label.replace(/^Patrone/,'Patrone '),cov,w:ch.ink==='W'});cnt++}
+  res={rows,m2:r.Wmm*r.Hmm/1e6,wcm:r.Wmm/10,hcm:r.Hmm/10};if(!cnt)res.rows=[]}catch(e){res={rows:[],m2:0,wcm:0,hcm:0};toast('Schätzung nicht möglich: '+e.message,4000)}P.sep=oldSep;show()},60)}
+
+/* --- Testbild: Farbkeile, Graukeil, Passer --- */
+function rgbOfInk(k){return{C:'#00aeef',M:'#ec008c',Y:'#ffee00',K:'#000000',LC:'#8fd8f5',LM:'#f5a0cf',W:'#ffffff'}[k]||'#888'}
+function dtfTestChart(){const dpi=300,W=Math.round(18/2.54*dpi*1.0),Hh=Math.round(13/2.54*dpi);newDoc(W,Hh,dpi,'#ffffff','DTF-Testbild');const g=AL().x,P=ripCur();g.fillStyle='#fff';g.fillRect(0,0,W,Hh);g.textBaseline='top';
+ const mm=v=>v/25.4*dpi;g.fillStyle='#000';g.font='bold '+Math.round(mm(3.2))+'px sans-serif';g.fillText('DTF-Testbild – '+(P.name||'Standard'),mm(6),mm(4));
+ const inks=[...new Set(P.slots.map(q=>q.ink).filter(k=>k!=='-'&&k!=='W'))];const bw=mm(110),bh=mm(11);let y=mm(14);g.font=Math.round(mm(2.6))+'px sans-serif';
+ for(const k of inks){const col=rgbOfInk(k),n=11,sw=bw/n;for(let i=0;i<n;i++){const t=i/(n-1);const a=txHexRgb(col);g.fillStyle=`rgb(${Math.round(255-(255-a[0])*t)},${Math.round(255-(255-a[1])*t)},${Math.round(255-(255-a[2])*t)})`;g.fillRect(mm(6)+i*sw,y,sw+1,bh)}g.fillStyle='#000';g.fillText((INKS&&INKS[k]||k)+'  0 → 100 %',mm(6)+bw+mm(4),y+bh/3);y+=bh+mm(3)}
+ g.fillStyle='#000';for(let i=0;i<11;i++){const v=Math.round(255-i*25.5);g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(mm(6)+i*(bw/11),y,bw/11+1,bh)}g.fillStyle='#000';g.fillText('Graukeil',mm(6)+bw+mm(4),y+bh/3);y+=bh+mm(3);
+ const cols=['#ff0000','#00ff00','#0000ff','#ffff00','#00ffff','#ff00ff','#ff8000','#8000ff','#804020','#ffc0a0'];cols.forEach((c,i)=>{g.fillStyle=c;g.fillRect(mm(6)+i*mm(11),y,mm(10),bh)});g.fillStyle='#000';g.fillText('Farbfelder',mm(6)+cols.length*mm(11)+mm(2),y+bh/3);
+ /* Passer: feine Linien + Kreuze, zum Prüfen von Weiß-zu-Farbe-Versatz */
+ const px=mm(134),py=mm(14),pw=mm(40),ph=mm(40);g.fillStyle='#000';g.fillRect(px,py,pw,ph);g.fillStyle='#fff';g.fillRect(px+mm(1),py+mm(1),pw-mm(2),ph-mm(2));g.fillStyle='#d00';const lw=Math.max(1,Math.round(mm(.25)));for(let i=1;i<10;i++){g.fillRect(px+i*pw/10-lw/2,py+mm(1),lw,ph-mm(2));g.fillRect(px+mm(1),py+i*ph/10-lw/2,pw-mm(2),lw)}
+ g.fillStyle='#000';g.font=Math.round(mm(2.4))+'px sans-serif';g.fillText('Passer: Raster 4 mm',px,py+ph+mm(2));g.fillText('Weiß-Versatz am Rand prüfen',px,py+ph+mm(6));
+ /* Eckkreuze */
+ g.fillStyle='#000';for(const[cx0,cy0]of[[mm(4),mm(4)],[W-mm(4),mm(4)],[mm(4),Hh-mm(4)],[W-mm(4),Hh-mm(4)]]){g.fillRect(cx0-mm(3),cy0-lw/2,mm(6),lw);g.fillRect(cx0-lw/2,cy0-mm(3),lw,mm(6))}
+ g.fillStyle='#888';g.font=Math.round(mm(2.2))+'px sans-serif';g.fillText('18 × 13 cm · 300 dpi – im Druck-Studio auf 100 % Größe stellen',mm(6),Hh-mm(6));
+ afterChange(true);fitView();toast('Testbild erstellt – jetzt im Druck-Studio drucken')}
+try{const di=MENUS['Datei'].findIndex(x=>x&&/^Drucken \/ Sublimation/.test(x[0]));MENUS['Datei'].splice(di+1,0,['DTF-RIP: Tintenverbrauch schätzen…',inkUsageDlg],['DTF-RIP: Testbild (Farbkeile, Passer) anlegen',dtfTestChart]);buildMenubar()}catch(e){}
+try{MANUAL.push(['DTF-RIP: Weiß-Aufbau, Tintenverbrauch, Testbild',`<p><b>Weiß-Aufbau</b> (Druck-Studio → Tinten & Farbe → Weiße Unterlage): <i>Silhouette</i> druckt Weiß unter dem ganzen Motiv. <i>Sparsam</i> spart Weißtinte, indem unter dunklen Farben nur ein einstellbarer Anteil Weiß liegt. <i>Nur Weiß aus Bild</i> druckt Weiß nur an den hellen Stellen des Bildes (z. B. weiße Schrift auf dunklem Stoff). Dichte, Verkleinern/Vergrößern und Versatz gelten für alle Modi.</p><p><b>Passermarken</b> in den Ecken lassen sich jetzt auch für DTF einschalten.</p><p><b>Tintenverbrauch</b> (Datei-Menü): schätzt für das aktuelle Bild Milliliter und Kosten je Patrone aus der Flächendeckung. ml je m² und Preise stellst du auf deinen Drucker ein.</p><p><b>Testbild</b> (Datei-Menü): legt ein Dokument mit Farbkeilen je Tinte, Graukeil, Farbfeldern und einem Passer-Raster an – zum Prüfen von Tintenmenge, Weiß-Deckung und Weiß-zu-Farbe-Versatz.</p>`])}catch(e){}
+/* ===================== Verläufe: Metallic, Licht, Schimmer, Glitzer, Selbstbau ===================== */
+function gdMix(a,b,t){const x=txHexRgb(a),y=txHexRgb(b);return[0,1,2].map(i=>x[i]+(y[i]-x[i])*t)}
+function gdColAt(st,t){if(t<=st[0][0])return txHexRgb(st[0][1]);for(let i=1;i<st.length;i++)if(t<=st[i][0]){const a=st[i-1],b=st[i],k=b[0]===a[0]?0:(t-a[0])/(b[0]-a[0]);return gdMix(a[1],b[1],k)}return txHexRgb(st[st.length-1][1])}
+const gdHex=c=>'#'+c.map(v=>('0'+Math.round(Math.max(0,Math.min(255,v))).toString(16)).slice(-2)).join('');
+function gdStops(G,rev){let st=G.s.slice().sort((x,y)=>x[0]-y[0]);if(rev)st=st.slice().reverse().map(([p,c])=>[1-p,c]);const f=G.fx||{};
+ if(f.rep>1){const n=Math.round(f.rep),out=[];for(let k=0;k<n;k++){const seg=(f.mir&&k%2)?st.slice().reverse().map(([p,c])=>[1-p,c]):st;for(const[p,c]of seg)out.push([(k+p)/n,c])}st=out.sort((a,b)=>a[0]-b[0])}
+ if(f.steps>=2){const n=Math.round(f.steps),out=[];for(let i=0;i<n;i++){const c=gdHex(gdColAt(st,(i+.5)/n));out.push([i/n,c],[Math.min(1,(i+1)/n-.0005),c])}st=out}
+ return st}
+const _gdNoise={};
+function gdPattern(kind){if(_gdNoise[kind])return _gdNoise[kind];let seed=kind==='glit'?7:kind==='brush'?3:11;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const sz=256,c=mk(sz,sz),g=cx(c);
+ if(kind==='glit'){g.clearRect(0,0,sz,sz);for(let i=0;i<260;i++){const x=rnd()*sz,y=rnd()*sz,r=.5+rnd()*1.3,a=.35+rnd()*.65;g.fillStyle=`rgba(255,255,255,${a})`;g.beginPath();g.arc(x,y,r,0,7);g.fill();if(rnd()<.25){g.fillRect(x-r*3,y-.4,r*6,.8);g.fillRect(x-.4,y-r*3,.8,r*6)}}}
+ else{const id=g.createImageData(sz,sz),d=id.data;for(let i=0;i<d.length;i+=4){const v=kind==='brush'?(rnd()<.5?rnd()*255:128+(rnd()-.5)*90):rnd()*255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}g.putImageData(id,0,0)}
+ return _gdNoise[kind]=c}
+function gdOverlay(g,W,H,kind,comp,alpha,ang,sx,sy){const pat=g.createPattern(gdPattern(kind),'repeat');if(!pat)return;try{pat.setTransform(new DOMMatrix().rotate(ang||0).scale(sx||1,sy||1))}catch(e){}g.save();g.globalCompositeOperation=comp;g.globalAlpha=Math.max(0,Math.min(1,alpha));g.fillStyle=pat;g.fillRect(0,0,W,H);g.restore()}
+function gradPaint(g,G,o,a,W,H,fast){const st=gdStops(G,o.rev),L=Math.hypot(a.x1-a.x0,a.y1-a.y0)||1;let gr;
+ if(o.type==='radial')gr=g.createRadialGradient(a.x0,a.y0,0,a.x0,a.y0,L);else if(o.type==='conic'&&g.createConicGradient)gr=g.createConicGradient(Math.atan2(a.y1-a.y0,a.x1-a.x0),a.x0,a.y0);else gr=g.createLinearGradient(a.x0,a.y0,a.x1,a.y1);
+ if(o.type==='mirror'){gr=g.createLinearGradient(a.x0-(a.x1-a.x0),a.y0-(a.y1-a.y0),a.x1,a.y1);for(const[p,c]of st){gr.addColorStop(p/2,c);gr.addColorStop(1-p/2,c)}}else for(const[p,c]of st)gr.addColorStop(Math.max(0,Math.min(1,p)),c);
+ g.save();g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle=gr;g.fillRect(0,0,W,H);g.restore();
+ const f=G.fx;if(!f)return;const diag=Math.hypot(W,H);
+ if(f.iri>0){const an=(f.iriAng==null?30:f.iriAng)*Math.PI/180,d=Math.abs(Math.cos(an))*W+Math.abs(Math.sin(an))*H,mx=W/2,my=H/2,q=g.createLinearGradient(mx-Math.cos(an)*d/2,my-Math.sin(an)*d/2,mx+Math.cos(an)*d/2,my+Math.sin(an)*d/2);const rb=['#ff5ea8','#ffd35e','#5effa0','#5ec8ff','#a35eff','#ff5ea8'];rb.forEach((c,i)=>q.addColorStop(i/(rb.length-1),c));g.save();g.globalCompositeOperation='soft-light';g.globalAlpha=Math.min(1,f.iri/100);g.fillStyle=q;g.fillRect(0,0,W,H);g.globalCompositeOperation='overlay';g.globalAlpha=Math.min(1,f.iri/260);g.fillRect(0,0,W,H);g.restore()}
+ if(f.shim>0&&!(fast&&W*H>4e6))gdOverlay(g,W,H,'brush','overlay',f.shim/100,f.shimAng||0,Math.max(1,f.shimLen==null?18:f.shimLen),1);
+ if(f.grain>0&&!(fast&&W*H>4e6))gdOverlay(g,W,H,'noise','overlay',f.grain/100,0,1,1);
+ if(f.gloss>0){const an=(f.glAng==null?35:f.glAng)*Math.PI/180,dx=Math.cos(an),dy=Math.sin(an),d=Math.abs(dx)*W+Math.abs(dy)*H,mx=W/2,my=H/2,x0=mx-dx*d/2,y0=my-dy*d/2,x1=mx+dx*d/2,y1=my+dy*d/2,pos=(f.glPos==null?45:f.glPos)/100,w=Math.max(.02,(f.glW==null?18:f.glW)/100/2);
+  const q=g.createLinearGradient(x0,y0,x1,y1);const A=Math.min(1,f.gloss/100);q.addColorStop(0,'rgba(255,255,255,0)');q.addColorStop(Math.max(0,pos-w),'rgba(255,255,255,0)');q.addColorStop(pos,'rgba(255,255,255,'+A+')');q.addColorStop(Math.min(1,pos+w),'rgba(255,255,255,0)');q.addColorStop(1,'rgba(255,255,255,0)');
+  g.save();g.globalCompositeOperation='soft-light';g.fillStyle=q;g.fillRect(0,0,W,H);g.globalCompositeOperation='screen';g.globalAlpha=.55;g.fillRect(0,0,W,H);
+  if(f.glDark){const q2=g.createLinearGradient(x0,y0,x1,y1),p2=Math.min(1,pos+w*2.2);q2.addColorStop(0,'rgba(0,0,0,0)');q2.addColorStop(Math.max(0,p2-w),'rgba(0,0,0,0)');q2.addColorStop(p2,'rgba(0,0,0,'+A*.5+')');q2.addColorStop(Math.min(1,p2+w),'rgba(0,0,0,0)');q2.addColorStop(1,'rgba(0,0,0,0)');g.globalAlpha=1;g.globalCompositeOperation='multiply';g.fillStyle=q2;g.fillRect(0,0,W,H)}g.restore()}
+ if(f.spot>0){const cx0=W*(f.spX==null?30:f.spX)/100,cy0=H*(f.spY==null?30:f.spY)/100,r=Math.max(W,H)*(f.spR==null?40:f.spR)/100;const q=g.createRadialGradient(cx0,cy0,0,cx0,cy0,r);const A=Math.min(1,f.spot/100);q.addColorStop(0,'rgba(255,255,255,'+A+')');q.addColorStop(.35,'rgba(255,255,255,'+A*.35+')');q.addColorStop(1,'rgba(255,255,255,0)');g.save();g.globalCompositeOperation='screen';g.fillStyle=q;g.fillRect(0,0,W,H);g.restore()}
+ if(f.vig>0){const q=g.createRadialGradient(W/2,H/2,Math.min(W,H)*.2,W/2,H/2,diag*.55);q.addColorStop(0,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(0,0,0,'+Math.min(.9,f.vig/100)+')');g.save();g.globalCompositeOperation='multiply';g.fillStyle=q;g.fillRect(0,0,W,H);g.restore()}
+ if(f.glit>0&&!(fast&&W*H>4e6))gdOverlay(g,W,H,'glit','screen',f.glit/100,0,(f.glSz||1.5),(f.glSz||1.5))}
+drawGrad=function(g,o,a){if(o.mode!=='preset')return _dg0(g,o,a);const G=gAll()[o.gid||0]||GRADS[0];gradPaint(g,G,o,a,S.w,S.h,typeof gradDraft!=='undefined'&&!!gradDraft)};
+function gradSwatch(G,rev){if(!G.fx)return gradCss(G.s,rev);try{const c=mk(150,44),g=cx(c);gradPaint(g,G,{rev,type:'linear'},{x0:0,y0:0,x1:150,y1:0},150,44);return'url('+c.toDataURL('image/png')+') center/100% 100%'}catch(e){return gradCss(G.s,rev)}}
+
+/* --- Vorlagen --- */
+(function(){const M=(n,s,fx)=>({n,s,fx});const add=[
+ M('Gold glänzend',[[0,'#6b4a00'],[.18,'#f7d56a'],[.32,'#fff4c2'],[.5,'#c8921c'],[.68,'#ffe08a'],[.85,'#8a5d06'],[1,'#e8b84a']],{gloss:45,glAng:40,glPos:40,glW:20,shim:18,shimAng:0}),
+ M('Silber gebürstet',[[0,'#8a9099'],[.25,'#e9edf1'],[.5,'#a9b0b8'],[.75,'#f5f7f9'],[1,'#8f959d']],{shim:45,shimAng:0,shimLen:26,gloss:25,glAng:30}),
+ M('Chrom-Spiegel',[[0,'#0a0f18'],[.3,'#c9d6e6'],[.48,'#ffffff'],[.5,'#3b4759'],[.7,'#9fb2c9'],[1,'#0e1420']],{gloss:50,glAng:20,glPos:50,glW:14}),
+ M('Kupfer glänzend',[[0,'#4a1f0c'],[.25,'#d98a55'],[.45,'#ffd0a8'],[.65,'#b05c2a'],[1,'#e39a66']],{gloss:40,shim:15,glAng:35}),
+ M('Roségold',[[0,'#7a4a46'],[.3,'#f4c4b8'],[.5,'#fff0ea'],[.7,'#d9998f'],[1,'#a86b66']],{gloss:40,shim:14,glit:12}),
+ M('Bronze',[[0,'#3b2610'],[.35,'#a8722f'],[.55,'#e2b377'],[1,'#6b4518']],{shim:25,shimAng:10,gloss:20}),
+ M('Titan dunkel',[[0,'#1c2128'],[.4,'#5d6874'],[.55,'#9ba7b4'],[1,'#242a32']],{shim:35,shimAng:0,gloss:22,glAng:30}),
+ M('Stahlblau metallic',[[0,'#0f2036'],[.35,'#4f7fb3'],[.5,'#cfe3f7'],[.7,'#3a6595'],[1,'#10233a']],{gloss:35,shim:20}),
+ M('Hologramm',[[0,'#ff7ad9'],[.25,'#7af0ff'],[.5,'#b6ff7a'],[.75,'#ffd27a'],[1,'#c07aff']],{iri:80,iriAng:35,gloss:30,glit:20}),
+ M('Perlmutt',[[0,'#fdf2f8'],[.4,'#e3f2fd'],[.7,'#f3e5f5'],[1,'#fff8e1']],{iri:45,gloss:35,glPos:50}),
+ M('Ölfilm',[[0,'#1b1030'],[.3,'#2c5f8f'],[.55,'#2fa58f'],[.8,'#c0589a'],[1,'#3a1c63']],{iri:60,iriAng:60,gloss:25}),
+ M('Glitzer Pink',[[0,'#ff9ad5'],[.5,'#ff4fb0'],[1,'#b0176f']],{glit:80,glSz:1.6,gloss:30,spot:35,spX:25,spY:25}),
+ M('Glitzer Gold',[[0,'#8a5a00'],[.5,'#e8b838'],[1,'#fff0b0']],{glit:85,glSz:1.8,shim:15}),
+ M('Sternenhimmel',[[0,'#05061a'],[.5,'#1a1f5c'],[1,'#3b1d6e']],{glit:70,glSz:1.2,spot:25,spX:70,spY:30,spR:50}),
+ M('Neon-Röhre',[[0,'#ff2bd6'],[.5,'#7a5cff'],[1,'#22d3ff']],{spot:55,spX:50,spY:50,spR:55,gloss:20}),
+ M('Lava',[[0,'#1a0500'],[.35,'#a31500'],[.65,'#ff6a00'],[1,'#ffe27a']],{grain:25,spot:30,spX:60,spY:70}),
+ M('Eis-Kristall',[[0,'#e8f8ff'],[.5,'#7fd0ff'],[1,'#2b74d6']],{gloss:45,glit:30,glAng:50}),
+ M('Wüstensonne',[[0,'#2c1b3d'],[.4,'#c4503b'],[.7,'#f2a65a'],[1,'#ffe8b0']],{spot:60,spX:75,spY:80,spR:55,grain:12}),
+ M('Regenbogen-Bänder',[[0,'#ff3b30'],[.2,'#ff9500'],[.4,'#ffd60a'],[.6,'#34c759'],[.8,'#0a84ff'],[1,'#bf5af2']],{steps:6,gloss:25}),
+ M('Streifen-Metall',[[0,'#555c66'],[.5,'#e6eaee'],[1,'#555c66']],{rep:4,mir:true,shim:30,gloss:20}),
+ M('Sonnenstrahlen',[[0,'#ff9a3c'],[.5,'#ffe06a'],[1,'#ff9a3c']],{rep:6,mir:true,spot:40,spX:50,spY:50})];
+for(const g of add)GRADS.push(g)})();
+
+/* --- Verlauf-Editor mit Effekten --- */
+function gradEdit(idx){const base=idx!=null?gAll()[idx]:{n:'Mein Verlauf',s:[[0,hexOf(S.fg)],[1,hexOf(S.bg)]]};const G={n:base.n+(idx!=null&&idx<GRADS.length?' (Kopie)':''),s:base.s.map(x=>x.slice()),fx:Object.assign({},base.fx||{})};const own=idx!=null&&idx>=GRADS.length;const f=G.fx;
+ const PW=360,PH=76;const pc=H('canvas',{width:PW,height:PH,style:'width:100%;max-width:'+PW+'px;height:'+PH+'px;border-radius:8px;border:1px solid var(--line)'});const stopsBox=H('div',{style:'display:flex;flex-direction:column;gap:6px'}),fxBox=H('div',{style:'display:flex;flex-direction:column;gap:6px'});
+ const prev=()=>{G.s.sort((a,b)=>a[0]-b[0]);const g=cx(pc);g.clearRect(0,0,PW,PH);try{gradPaint(g,G,{type:TO.grad.type==='radial'?'radial':'linear',rev:false},TO.grad.type==='radial'?{x0:PW/2,y0:PH/2,x1:PW,y1:PH/2}:{x0:0,y0:0,x1:PW,y1:0},PW,PH)}catch(e){}};
+ const drawStops=()=>{G.s.sort((a,b)=>a[0]-b[0]);stopsBox.innerHTML='';G.s.forEach((st,i)=>stopsBox.append(H('div',{class:'fr'},H('input',{type:'color',value:gdHex(txHexRgb(st[1])),style:'width:46px;height:34px;padding:0',oninput:e=>{st[1]=e.target.value;prev()}}),H('input',{type:'range',min:0,max:100,value:Math.round(st[0]*100),style:'flex:1',oninput:e=>{st[0]=e.target.value/100;prev()},onchange:drawStops}),H('span',{style:'width:36px;text-align:right'},Math.round(st[0]*100)+'%'),G.s.length>2?H('button',{onclick:()=>{G.s.splice(i,1);drawStops()}},'✕'):H('span'))));prev()};
+ const sl=(l,k,mn,mx,st,def)=>{if(f[k]==null)f[k]=def==null?0:def;return numRow(l,f,k,mn,mx,st||1,prev)};
+ const drawFx=()=>{fxBox.innerHTML='';const sec=(t,...c)=>{const d=H('details',{style:'border:1px solid var(--line);border-radius:9px;padding:6px 10px'},H('summary',{style:'cursor:pointer;font-weight:600;padding:4px 0'},t),H('div',{style:'display:flex;flex-direction:column;gap:6px;padding:6px 0'},...c));return d};
+  const keep=(k,def)=>{if(f[k]==null)f[k]=def};
+  fxBox.append(sec('Muster & Aufbau',sl('Wiederholen (×)','rep',1,12,1,1),H('div',{class:'fr'},chk('Abwechselnd spiegeln',f,'mir',prev)),sl('Stufen (0 = weich)','steps',0,24,1,0)),
+   sec('Licht (Glanzband)',sl('Stärke %','gloss',0,100,1,0),sl('Winkel °','glAng',0,359,1,35),sl('Position %','glPos',0,100,1,45),sl('Breite %','glW',2,80,1,18),H('div',{class:'fr'},chk('Schattenkante dahinter',f,'glDark',prev))),
+   sec('Lichtpunkt & Vignette',sl('Lichtpunkt %','spot',0,100,1,0),sl('Position links→rechts %','spX',0,100,1,30),sl('Position oben→unten %','spY',0,100,1,30),sl('Größe %','spR',5,120,1,40),sl('Randabdunklung %','vig',0,100,1,0)),
+   sec('Metallic-Schimmer (gebürstet)',sl('Stärke %','shim',0,100,1,0),sl('Richtung °','shimAng',0,359,1,0),sl('Streifenlänge','shimLen',1,60,1,18),sl('Körnung %','grain',0,100,1,0)),
+   sec('Glitzer & Hologramm',sl('Glitzer %','glit',0,100,1,0),sl('Glitzergröße','glSz',.5,4,.1,1.5),sl('Regenbogen-Schimmer %','iri',0,100,1,0),sl('Schimmer-Winkel °','iriAng',0,359,1,30)))};
+ const nm=H('input',{type:'text',value:G.n,style:'width:100%',oninput:e=>{G.n=e.target.value}});
+ const metal=()=>{const c=txHexRgb(hexOf(S.fg));const m=(t)=>gdHex(t<0?c.map(v=>v*(1+t)):c.map(v=>v+(255-v)*t));G.s=[[0,m(-.7)],[.22,m(.15)],[.36,m(.75)],[.5,m(-.1)],[.68,m(.45)],[.86,m(-.55)],[1,m(.2)]];Object.assign(f,{gloss:40,glAng:38,glPos:42,glW:20,shim:20,shimAng:0,shimLen:20});drawStops();drawFx()};
+ drawStops();drawFx();
+ modal('Verlauf bearbeiten',[H('div',{style:'display:flex;flex-direction:column;gap:10px;min-width:min(430px,82vw)'},nm,pc,stopsBox,H('div',{class:'fr',style:'flex-wrap:wrap'},H('button',{onclick:()=>{G.s.push([.5,hexOf(S.fg)]);drawStops()}},'+ Farbstopp'),H('button',{onclick:()=>{G.s=G.s.map(([p,c])=>[1-p,c]);drawStops()}},'Umdrehen'),H('button',{title:'Baut aus der Vordergrundfarbe einen Metall-Verlauf mit Licht und Schimmer',onclick:metal},'✨ Metall aus Vordergrundfarbe'),H('button',{onclick:()=>{for(const k of Object.keys(f))delete f[k];drawFx();prev()}},'Effekte aus')),fxBox)],
+  [['Abbrechen',()=>{setTimeout(()=>palDlg(2),30)}],['Speichern',()=>{const fx={};for(const k of Object.keys(f)){const v=f[k];if(v===true||(typeof v==='number'&&v!==0&&!(k==='rep'&&v===1)))fx[k]=v}const o={n:G.n.trim()||'Mein Verlauf',s:G.s};if(Object.keys(fx).length){const keepKeys=['glAng','glPos','glW','spX','spY','spR','shimAng','shimLen','glSz','iriAng'];for(const k of keepKeys)if(f[k]!=null)fx[k]=f[k];o.fx=fx}
+   if(own)GDB.own[idx-GRADS.length]=o;else GDB.own.push(o);gSave();TO.grad.mode='preset';TO.grad.gid=own?idx:GRADS.length+GDB.own.length-1;setTool('grad');renderOpts();setTimeout(()=>palDlg(2),30)},'pri']])}
+try{MANUAL.push(['Verläufe: Metallic, Licht und Schimmer',`<p>Unter <b>Extras → Farbpalette → Verläufe</b> findest du jetzt viele fertige Metall-Verläufe (Gold, Silber gebürstet, Chrom, Kupfer, Roségold, Titan), Hologramm, Perlmutt, Glitzer und Licht-Verläufe. Antippen wählt den Verlauf, dann im Bild ziehen (Verlauf-Werkzeug; Linear, Radial, Kegel, Spiegel).</p><p><b>Selber bauen:</b> „+ Neuer Verlauf“ oder bei einem vorhandenen „kopie/bearbeiten“. Farbstopps setzen und verschieben, dazu Effekte: <i>Wiederholen/Spiegeln</i>, <i>Stufen</i>, <i>Licht-Glanzband</i> mit Winkel, Position und Breite, <i>Lichtpunkt</i>, <i>Randabdunklung</i>, <i>Metallic-Schimmer</i> (gebürstet), <i>Körnung</i>, <i>Glitzer</i> und <i>Regenbogen-Schimmer</i>. „✨ Metall aus Vordergrundfarbe“ baut aus deiner Farbe sofort einen Metall-Verlauf. Die Vorschau zeigt alles live; eigene Verläufe bleiben gespeichert.</p>`])}catch(e){}
 
 </script>
 </body>
