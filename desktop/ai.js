@@ -71,7 +71,21 @@ async function session(key, file, forceCpu) {
       return v;
     } catch (e) { err = e; }
   }
-  throw new Error('Modell konnte nicht geladen werden: ' + (err && err.message || err));
+  const em = String(err && err.message || err);
+  // Beschädigte Modelldatei (z. B. unvollständig geladen): löschen, damit sie sauber neu geladen wird
+  if (/Protobuf|parsing failed|Invalid (ONNX )?model|ModelProto|external data|Failed to load external/i.test(em)) {
+    let removed = false;
+    try {
+      const rt = path.resolve(root()), fp = path.resolve(file);
+      if (fp.startsWith(rt + path.sep)) {
+        for (const p of [fp, fp + '_data', fp + '.part']) { try { if (fs.existsSync(p)) { fs.rmSync(p, { force: true }); removed = true; } } catch (x) {} }
+      }
+    } catch (x) {}
+    throw new Error(removed
+      ? 'Die Modelldatei „' + path.basename(path.dirname(file)) + '/' + path.basename(file) + '“ war beschädigt (Download unvollständig) und wurde gelöscht. Bitte unter Extras → Offline-KI das Modell „Bild erzeugen“ erneut laden.'
+      : 'Modell konnte nicht geladen werden: ' + em);
+  }
+  throw new Error('Modell konnte nicht geladen werden: ' + em);
 }
 async function releaseAll() {
   for (const v of SESS.values()) { try { await v.s.release(); } catch (e) {} }
@@ -110,6 +124,22 @@ async function runFlex(key, file, variants) {
 
 // ---------- Herunterladen (mit Fortsetzen) ----------
 const DL = {};
+// Erwartete Größe und Prüfsumme (Hugging Face liefert sie im Kopf der ersten Antwort)
+async function expectInfo(url) {
+  try {
+    const h = await net.fetch(url, { method: 'HEAD', redirect: 'manual' });
+    const size = +(h.headers.get('x-linked-size') || 0) || 0;
+    let sha = (h.headers.get('x-linked-etag') || '').replace(/"/g, '');
+    if (!/^[0-9a-f]{64}$/i.test(sha)) sha = '';
+    return { size, sha: sha.toLowerCase() };
+  } catch (e) { return { size: 0, sha: '' }; }
+}
+function sha256File(p) {
+  return new Promise((res, rej) => {
+    const h = require('crypto').createHash('sha256'), st = fs.createReadStream(p);
+    st.on('data', d => h.update(d)); st.on('error', rej); st.on('end', () => res(h.digest('hex')));
+  });
+}
 async function download(name, send) {
   const M = MODELS[name]; if (!M) throw new Error('Unbekanntes Modell');
   const ac = new AbortController(); DL[name] = ac;
@@ -120,6 +150,7 @@ async function download(name, send) {
       const dst = path.join(root(), rel), part = dst + '.part';
       if (fsize(dst) > 0) { base += est; continue; }
       fs.mkdirSync(path.dirname(dst), { recursive: true });
+      const exp = await expectInfo(url);
       let have = Math.max(0, fsize(part));
       const headers = have > 0 ? { Range: 'bytes=' + have + '-' } : {};
       const r = await net.fetch(url, { headers, signal: ac.signal });
@@ -141,6 +172,12 @@ async function download(name, send) {
         }
       } finally { await new Promise(res => ws.end(res)); }
       if (len && got < fileTotal) throw new Error('Download unvollständig – bitte erneut starten (wird fortgesetzt)');
+      if (exp.size && fsize(part) !== exp.size) { const hv = fsize(part); try { fs.rmSync(part, { force: true }); } catch (x) {} throw new Error('Download unvollständig (' + hv + ' von ' + exp.size + ' Byte) – bitte erneut starten'); }
+      if (exp.sha) {
+        send({ type: 'dl', model: name, file: rel + ' (prüfen …)', done: base + est, total });
+        const got256 = await sha256File(part);
+        if (got256 !== exp.sha) { try { fs.rmSync(part, { force: true }); } catch (x) {} throw new Error('Datei ' + rel + ' ist beschädigt (Prüfsumme falsch) und wurde verworfen – bitte erneut laden'); }
+      }
       fs.renameSync(part, dst);
       base += est;
     }
