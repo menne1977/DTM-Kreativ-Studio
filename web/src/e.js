@@ -81,7 +81,52 @@ async function doUpscale(o){const nw=Math.round(S.w*o.f),nh=Math.round(S.h*o.f);
  S.w=nw;S.h=nh;S.dpi=Math.round(S.dpi*o.f);S.sel=null;auxResize();afterChange(true);fitView();toast((found?'Pixel-Blöcke ('+found+'×'+found+') erkannt und geglättet · ':'')+'Fertig: '+nw+' × '+nh+' px')}
 
 /* ===================== Hintergrund entfernen ===================== */
-function bgMask(d,w,h,tol,soft,shrink){
+/* Automatische Freistellung nach Farbmodell (Art GrabCut): Rand = Hintergrund, Mitte = Motiv, dazwischen entscheiden Farbmodelle + kantenbewusste Glättung */
+var _bgCache={d:null,w:0,h:0,P:null};
+function bgGrab(d,w,h){if(_bgCache.d===d&&_bgCache.w===w&&_bgCache.h===h)return _bgCache.P;
+ const sc=Math.min(1,340/Math.max(w,h)),sw=Math.max(8,Math.round(w*sc)),sh=Math.max(8,Math.round(h*sc)),N=sw*sh;const sm=new Float32Array(N*3),al=new Uint8Array(N);
+ for(let y=0;y<sh;y++){const sy=Math.min(h-1,Math.floor((y+.5)/sc));for(let x=0;x<sw;x++){const sx=Math.min(w-1,Math.floor((x+.5)/sc)),i=(sy*w+sx)*4,p=y*sw+x;sm[p*3]=d[i];sm[p*3+1]=d[i+1];sm[p*3+2]=d[i+2];al[p]=d[i+3]}}
+ /* leichte Glättung gegen Rauschen/Raster */
+ const sm2=new Float32Array(sm);for(let y=1;y<sh-1;y++)for(let x=1;x<sw-1;x++){const p=y*sw+x;for(let c=0;c<3;c++){sm2[p*3+c]=(sm[p*3+c]*4+sm[(p-1)*3+c]+sm[(p+1)*3+c]+sm[(p-sw)*3+c]+sm[(p+sw)*3+c])/8}}
+ const seed=new Int8Array(N);/*1 Motiv, -1 Hintergrund, 0 offen*/const bw=Math.max(2,Math.round(Math.min(sw,sh)*.03));
+ for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const p=y*sw+x;if(al[p]<10||x<bw||y<bw||x>=sw-bw||y>=sh-bw)seed[p]=-1;else{const ex=(x-sw/2)/(sw*.2),ey=(y-sh/2)/(sh*.2);if(ex*ex+ey*ey<1)seed[p]=1}}
+ let P=new Float32Array(N);for(let p=0;p<N;p++)P[p]=seed[p]>0?1:seed[p]<0?0:.5;
+ const pick=(cond,max)=>{const pts=[],step=Math.max(1,Math.floor(N/max));for(let p=0;p<N;p+=step)if(cond(p))pts.push([sm2[p*3],sm2[p*3+1],sm2[p*3+2]]);return pts};
+ const dist=(cs,p)=>{let m=1e9;const r=sm2[p*3],g=sm2[p*3+1],b=sm2[p*3+2];for(const c of cs){const dd=(r-c[0])**2+(g-c[1])**2+(b-c[2])**2;if(dd<m)m=dd}return Math.sqrt(m)};
+ let P0=new Float32Array(N);
+ for(let round=0;round<3;round++){
+  const fgP=pick(p=>seed[p]>0||(round>0&&P[p]>.8),9000),bgP=pick(p=>seed[p]<0||(round>0&&P[p]<.2),9000);if(fgP.length<10||bgP.length<10)break;
+  const cf=bgKMeans(fgP,6),cb=bgKMeans(bgP,6);
+  for(let p=0;p<N;p++){if(seed[p]){P0[p]=seed[p]>0?1:0;continue}const df=dist(cf,p),db=dist(cb,p);P0[p]=1/(1+Math.exp(-(db-df)/26))}
+  /* Mean-Field: Nachbarn mit ähnlicher Farbe ziehen sich an */
+  P.set(P0);const nP=new Float32Array(N),lam=.55,s2=2*20*20;
+  for(let it=0;it<36;it++){for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const p=y*sw+x;if(seed[p]){nP[p]=P[p];continue}let sw_=lam,sv=lam*P0[p];const r=sm2[p*3],g=sm2[p*3+1],b=sm2[p*3+2];
+    if(x>0){const q=p-1,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(x<sw-1){const q=p+1,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(y>0){const q=p-sw,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(y<sh-1){const q=p+sw,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    nP[p]=sv/sw_}P.set(nP)}}
+ /* hochskalieren (bilinear) auf Bildgröße */
+ const out=new Float32Array(w*h);for(let y=0;y<h;y++){const fy=Math.max(0,Math.min(sh-1.001,(y+.5)*sc-.5)),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.max(0,Math.min(sw-1.001,(x+.5)*sc-.5)),x0=fx|0,tx=fx-x0,p=y0*sw+x0;out[y*w+x]=(P[p]*(1-tx)+P[p+1]*tx)*(1-ty)+(P[p+sw]*(1-tx)+P[p+sw+1]*tx)*ty}}
+ _bgCache={d,w,h,P:out};return out}
+/* Nachbearbeitung der Maske: Farbmodell-Verfeinerung der Kante, Inseln entfernen, Löcher füllen */
+function bgKMeans(pts,k){if(!pts.length)return[];const cs=[];for(let i=0;i<k;i++)cs.push(pts[Math.floor(i*pts.length/k)].slice());for(let it=0;it<6;it++){const sum=cs.map(()=>[0,0,0,0]);for(const p of pts){let b=0,bd=1e9;for(let j=0;j<cs.length;j++){const c=cs[j],dd=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(dd<bd){bd=dd;b=j}}const s=sum[b];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++}for(let j=0;j<cs.length;j++)if(sum[j][3]){cs[j]=[sum[j][0]/sum[j][3],sum[j][1]/sum[j][3],sum[j][2]/sum[j][3]]}}return cs}
+function bgLabel(a,w,h,fgv){/* 4er-Komponenten: liefert {lab,sizes,touch} */const lab=new Int32Array(w*h),sizes=[0],touch=[0];let n=0;const st=[];for(let s=0;s<w*h;s++){if(lab[s]||((a[s]>127)!==fgv))continue;n++;lab[s]=n;st.length=0;st.push(s);let cnt=0,tb=false;while(st.length){const p=st.pop();cnt++;const x=p%w,y=(p/w)|0;if(x===0||y===0||x===w-1||y===h-1)tb=true;const nb=[x>0?p-1:-1,x<w-1?p+1:-1,y>0?p-w:-1,y<h-1?p+w:-1];for(const q of nb){if(q>=0&&!lab[q]&&((a[q]>127)===fgv)){lab[q]=n;st.push(q)}}}sizes.push(cnt);touch.push(tb)}return{lab,sizes,touch}}
+function bgClean(a,d,w,h,xo){const N=w*h;
+ if(xo.ref>0){const R=Math.max(1,xo.ref|0);for(let pass=0;pass<2;pass++){
+   const t1=new Uint8ClampedArray(N),t2=new Uint8ClampedArray(N);boxBlur1(a,t1,w,h,R,true);boxBlur1(t1,t2,w,h,R,false);
+   const fgP=[],bgP=[],step=Math.max(1,Math.floor(N/24000));for(let p=0;p<N;p+=step){const i=p*4;if(d[i+3]<10)continue;if(t2[p]>=250)fgP.push([d[i],d[i+1],d[i+2]]);else if(t2[p]<=5)bgP.push([d[i],d[i+1],d[i+2]])}
+   if(fgP.length<20||bgP.length<20)break;const cf=bgKMeans(fgP,6),cb=bgKMeans(bgP,6);let ch=0;const nm=new Uint8ClampedArray(a);
+   for(let p=0;p<N;p++){if(t2[p]<6||t2[p]>249)continue;const i=p*4;let df=1e9,db=1e9;for(const c of cf){const dd=(d[i]-c[0])**2+(d[i+1]-c[1])**2+(d[i+2]-c[2])**2;if(dd<df)df=dd}for(const c of cb){const dd=(d[i]-c[0])**2+(d[i+1]-c[1])**2+(d[i+2]-c[2])**2;if(dd<db)db=dd}const v=df<=db*1.15?255:0;if(v!==a[p]){nm[p]=v;ch++}}
+   /* Mehrheitsfilter 3x3 gegen Rauschen */
+   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const p=y*w+x;if(t2[p]<6||t2[p]>249)continue;let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=nm[p+dy*w+dx]>127?1:0;a[p]=s>=5?255:0}
+   for(let p=0;p<N;p++)if(t2[p]>=6&&t2[p]<=249&&(p%w===0||p%w===w-1||p<w||p>=N-w))a[p]=nm[p];if(!ch)break}}
+ if(xo.isl>0){const L=bgLabel(a,w,h,true);let big=0;for(let i=1;i<L.sizes.length;i++)if(L.sizes[i]>big)big=L.sizes[i];const th=big*xo.isl/100;for(let p=0;p<N;p++){const l=L.lab[p];if(l&&L.sizes[l]<th)a[p]=0}}
+ if(xo.hole>0){const L=bgLabel(a,w,h,false);const th=N*xo.hole/100;for(let p=0;p<N;p++){const l=L.lab[p];if(l&&!L.touch[l]&&L.sizes[l]<th)a[p]=255}}}
+function bgMask(d,w,h,tol,soft,shrink,xo){
+ if(xo&&xo.mode==='gc'){const P=bgGrab(d,w,h),thr=.25+tol/100*.5,a=new Uint8ClampedArray(w*h);for(let i=0;i<a.length;i++)a[i]=P[i]>thr?255:0;bgClean(a,d,w,h,xo);
+  if(shrink>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,shrink,true);boxBlur1(t,a,w,h,shrink,false);for(let i=0;i<w*h;i++)a[i]=a[i]>=250?255:0}
+  if(soft>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,soft,true);boxBlur1(t,a,w,h,soft,false)}return{a,n:0}}
  const q=new Map();const add=(i)=>{if(d[i+3]<10)return;const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4);q.set(k,(q.get(k)||0)+1)};
  for(let x=0;x<w;x++){add(x*4);add(((h-1)*w+x)*4)}for(let y=0;y<h;y++){add(y*w*4);add((y*w+w-1)*4)}
  const tot=2*(w+h);const cols=[...q.entries()].sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>tot*0.04).slice(0,5).map(([k])=>[((k>>8)&15)*16+8,((k>>4)&15)*16+8,(k&15)*16+8]);
@@ -91,16 +136,17 @@ function bgMask(d,w,h,tol,soft,shrink){
  for(let x=0;x<w;x++){push(x,-1);push((h-1)*w+x,-1)}for(let y=0;y<h;y++){push(y*w,-1);push(y*w+w-1,-1)}
  while(st.length){const p=st.pop(),x=p%w,y=(p/w)|0;if(x>0)push(p-1,p);if(x<w-1)push(p+1,p);if(y>0)push(p-w,p);if(y<h-1)push(p+w,p)}
  const a=new Uint8ClampedArray(w*h);for(let i=0;i<w*h;i++)a[i]=reg[i]?0:255;
+ if(xo)bgClean(a,d,w,h,xo);
  if(shrink>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,shrink,true);boxBlur1(t,a,w,h,shrink,false);for(let i=0;i<w*h;i++)a[i]=a[i]>=250?255:0}
  if(soft>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,soft,true);boxBlur1(t,a,w,h,soft,false)}
  return{a,n:cols.length};
 }
-function applyBgMask(id,o,scale){const{a}=bgMask(id.data,id.width,id.height,o.tol,Math.round(o.soft*scale),Math.round(o.shrink*scale));const d=id.data;for(let i=0;i<a.length;i++){const m=o.inv?255-a[i]:a[i];d[i*4+3]=d[i*4+3]*m/255}return id}
-function bgRemoveDlg(){const l=AL();if(!l)return;const o={tol:30,soft:1,shrink:0,inv:false,asSel:false};const{c:src,s}=previewSrc(520);const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(44vh,380px)'},pv);
+function applyBgMask(id,o,scale){const{a}=bgMask(id.data,id.width,id.height,o.tol,Math.round(o.soft*scale),Math.round(o.shrink*scale),{mode:o.mode,isl:o.isl,hole:o.hole,ref:Math.round((o.ref||0)*scale)});const d=id.data;for(let i=0;i<a.length;i++){const m=o.inv?255-a[i]:a[i];d[i*4+3]=d[i*4+3]*m/255}return id}
+function bgRemoveDlg(){const l=AL();if(!l)return;const o={tol:30,soft:1,shrink:0,inv:false,asSel:false,isl:3,hole:.2,ref:2,mode:'gc'};const{c:src,s}=previewSrc(520);const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(44vh,380px)'},pv);
  const draw=()=>{const id=cx(src).getImageData(0,0,src.width,src.height);applyBgMask(id,o,s);cx(pv).putImageData(id,0,0)};let t;const sch=()=>{clearTimeout(t);t=setTimeout(draw,80)};
- modal('✨ Hintergrund entfernen',[H('div',{style:'color:var(--dim);font-size:13px'},'Erkennt den Hintergrund vom Bildrand aus (am besten bei einfarbigem oder ruhigem Hintergrund). Feinarbeit danach mit Radierer, Magischem Radierer oder Pinsel bei „Transparenz schützen“.'),box,numRow('Toleranz',o,'tol',1,100,1,sch),numRow('Kante weich',o,'soft',0,12,1,sch),numRow('Kante einziehen',o,'shrink',0,12,1,sch),H('div',{class:'fr'},chk('Umkehren (Motiv entfernen)',o,'inv',sch),chk('Nur als Auswahl',o,'asSel'))],
+ modal('✨ Hintergrund entfernen',[H('div',{style:'color:var(--dim);font-size:13px'},'Automatisch: Der Rand zählt als Hintergrund, die Bildmitte als Motiv – das Programm lernt die Farben beider und trennt sie sauber, auch bei Verläufen und Sternen. Das Motiv sollte in der Mitte liegen. Einfarbiger Hintergrund: schnelle Methode für ruhige Flächen. Feinarbeit danach mit Radierer, Magischem Radierer oder Pinsel bei „Transparenz schützen“.'),box,H('div',{class:'fr'},H('label',{},'Erkennung'),tgl([['gc','Automatisch (Farbmodell)'],['flood','Einfarbiger Hintergrund']],o,'mode',sch)),numRow('Toleranz (höher = mehr wird entfernt)',o,'tol',1,100,1,sch),numRow('Kante weich',o,'soft',0,12,1,sch),numRow('Kante einziehen',o,'shrink',0,12,1,sch),numRow('Kleine Inseln entfernen (Sterne, Staub) %',o,'isl',0,40,.5,sch),numRow('Kleine Löcher im Motiv füllen %',o,'hole',0,10,.1,sch),numRow('Kante verfeinern (Farbabgleich) px',o,'ref',0,12,1,sch),H('div',{class:'fr'},chk('Umkehren (Motiv entfernen)',o,'inv',sch),chk('Nur als Auswahl',o,'asSel'))],
   [['Abbrechen'],['Anwenden',()=>busy('Hintergrund wird entfernt…',()=>{tfCommit();const id=l.x.getImageData(0,0,S.w,S.h);
-   if(o.asSel){const r=bgMask(id.data,S.w,S.h,o.tol,o.soft,o.shrink).a;const m=mk(S.w,S.h),mi=cx(m).createImageData(S.w,S.h);for(let i=0;i<r.length;i++){mi.data[i*4]=mi.data[i*4+1]=mi.data[i*4+2]=255;mi.data[i*4+3]=o.inv?255-r[i]:r[i]}cx(m).putImageData(mi,0,0);pushU(docE());setSel(maskToSel(m,o.soft>0));return}
+   if(o.asSel){const r=bgMask(id.data,S.w,S.h,o.tol,o.soft,o.shrink,{mode:o.mode,isl:o.isl,hole:o.hole,ref:o.ref}).a;const m=mk(S.w,S.h),mi=cx(m).createImageData(S.w,S.h);for(let i=0;i<r.length;i++){mi.data[i*4]=mi.data[i*4+1]=mi.data[i*4+2]=255;mi.data[i*4+3]=o.inv?255-r[i]:r[i]}cx(m).putImageData(mi,0,0);pushU(docE());setSel(maskToSel(m,o.soft>0));return}
    pushU([pxE(l.c)]);applyBgMask(id,o,1);l.x.putImageData(id,0,0);afterStroke();toast('Hintergrund entfernt')}),'pri']]);draw()}
 
 /* ===================== Ebenen-Effekte ===================== */

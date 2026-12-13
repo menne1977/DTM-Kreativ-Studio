@@ -26,10 +26,13 @@ function sheetGeom(o){const L=prodFit(o),k=25.4/L.dpi,items=[];const tw=L.tw*k,t
  else items.push({x:L.m*k,y:L.m*k,w:tw,h:th});return{L,Wmm:L.W*k,Hmm:L.H*k,items}}
 function printDlg(keep){if(!hasDoc())return;
  const o=keep||_prodO||newProdState();_prodO=o;let tab=o.tab||0,prevRes=null,seq=0,t=null;
- const cv=mk(10,10),pgBox=H('div',{class:'ps-pg'},cv),info=H('div',{class:'note'}),setBox=H('div',{class:'ps-set'});
- const clampN=(v,a,b)=>Math.min(b,Math.max(a,v));
+ const cv=mk(10,10),pgBox=H('div',{class:'ps-pg'},cv),_dragPh=0,info=H('div',{class:'note'}),setBox=H('div',{class:'ps-set'});
+ let _dragP=null;const clampN=(v,a,b)=>Math.min(b,Math.max(a,v));
+ cv.style.touchAction='none';cv.style.cursor='move';cv.addEventListener('pointerdown',ev=>{if(o.layout==='poster')return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);_dragP={x:ev.clientX,y:ev.clientY,ox:+o.ox||0,oy:+o.oy||0}});
+ cv.addEventListener('pointermove',ev=>{if(!_dragP||!cv._sc)return;const r=cv.getBoundingClientRect(),k=(parseFloat(cv.style.width)||r.width)/r.width;o.ox=Math.round((_dragP.ox+(ev.clientX-_dragP.x)*k/cv._sc)*2)/2;o.oy=Math.round((_dragP.oy+(ev.clientY-_dragP.y)*k/cv._sc)*2)/2;drawPage()});
+ const dragEnd=()=>{if(_dragP){_dragP=null;refresh()}};cv.addEventListener('pointerup',dragEnd);cv.addEventListener('pointercancel',dragEnd);
  /* ---- Seitenansicht ---- */
- const drawPage=()=>{const G=sheetGeom(o),pg=placement(o,G.Wmm,G.Hmm),sc=Math.min(560/pg.pw,430/pg.ph),Wp=Math.round(pg.pw*sc),Hp=Math.round(pg.ph*sc);cv.width=Wp*2;cv.height=Hp*2;cv.style.width=Wp+'px';cv.style.height=Hp+'px';
+ const drawPage=()=>{const G=sheetGeom(o),pg=placement(o,G.Wmm,G.Hmm),sc=Math.min(560/pg.pw,430/pg.ph),_u=cv._sc=sc,Wp=Math.round(pg.pw*sc),Hp=Math.round(pg.ph*sc);cv.width=Wp*2;cv.height=Hp*2;cv.style.width=Wp+'px';cv.style.height=Hp+'px';
   const g=cx(cv);g.setTransform(2,0,0,2,0,0);g.fillStyle='#fff';g.fillRect(0,0,Wp,Hp);
   g.strokeStyle='#c9ccd3';g.setLineDash([4,3]);g.strokeRect(pg.m*sc,pg.m*sc,pg.aw*sc,pg.ah*sc);g.setLineDash([]);
   const px=pg.x*sc,py=pg.y*sc,fw=pg.W*sc,fh=pg.Hh*sc,k=pg.W/G.Wmm;
@@ -73,6 +76,7 @@ function printDlg(keep){if(!hasDoc())return;
   H('div',{class:'fr'},H('label',{},'Seitenaufteilung'),tgl([['fit','Einpassen'],['orig','Originalgröße'],['poster','Poster (Kacheln)']],o,'layout',rerender)),
   ...(o.layout==='poster'?[numRow('Überlappung (mm)',o,'overlap',0,40,1,refresh)]:[]),
   H('div',{class:'fr'},H('label',{},'Position'),tgl([['c','Mitte'],['tc','Oben Mitte'],['tl','Oben links']],o,'align',refresh)),
+  ...(o.layout!=='poster'?[numRow('Bild verschieben seitlich (mm)',o,'ox',-300,300,0.5,refresh),numRow('Bild verschieben hoch/runter (mm)',o,'oy',-400,400,0.5,refresh),H('div',{class:'fr'},H('button',{onclick:()=>{o.ox=0;o.oy=0;rerender()}},'Position zurücksetzen'),H('span',{class:'note'},'Du kannst das Bild auch direkt in der Seitenansicht mit der Maus oder dem Finger verschieben.'))]:[]),
   H('h4',{},'Mehrfachnutzen (Bogen / Rolle)'),
   numRow('Anzahl der Nutzen',o,'n',1,200,1,refresh),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
  const setMode=m=>{Object.assign(o,MODEDEF[m]);o.mode=m;rerender()};

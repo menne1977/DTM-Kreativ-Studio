@@ -81,6 +81,7 @@ function placement(o,w,h){const[pw,ph]=paperDims(o),m=o.margin,aw=Math.max(10,pw
  if(o.layout==='fit'&&(W>aw||Hh>ah)){const s=Math.min(aw/W,ah/Hh);W*=s;Hh*=s}
  let x=m+(o.align==='tl'?0:(aw-W)/2),y=m+(o.align==='c'?(ah-Hh)/2:0);
  if(o.layout==='orig'&&(W>aw||Hh>ah)){over=true;if(W>aw)x=m;if(Hh>ah)y=m}
+ if(o.layout!=='poster'){x+=+o.ox||0;y+=+o.oy||0}
  if(o.layout==='poster'){x=m;y=m;sx=Math.max(20,aw-o.overlap);sy=Math.max(20,ah-o.overlap);cols=W<=aw?1:Math.ceil((W-o.overlap)/sx);rows=Hh<=ah?1:Math.ceil((Hh-o.overlap)/sy)}
  return{pw,ph,m,aw,ah,W,Hh,x,y,cols,rows,sx,sy,over}}
 function pagesCss(pw,ph){return`@page{size:${pw}mm ${ph}mm;margin:0}.pg{position:relative;width:${pw}mm;height:${ph-0.7}mm;overflow:hidden;page-break-after:always;background:#fff}.pg:last-child{page-break-after:auto}.cl{position:absolute;overflow:hidden}.cl img{position:absolute;display:block;image-rendering:auto;max-width:none}`}

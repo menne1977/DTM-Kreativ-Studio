@@ -57,7 +57,7 @@ function colorRangeDlg(){if(!hasDoc())return;tfCommit();const src=flatten();cons
 Object.assign(FILTERS,{
  grain:{n:'Körnung / Rauschen hinzufügen',p:[['a','Stärke',0,100,25],['c','Farbrauschen',0,100,0]],f(d,w,h,p){const a=p.a*1.6,c=p.c/100,nz=()=>Math.random()+Math.random()+Math.random()-1.5;for(let i=0;i<d.length;i+=4){const n=nz()*a;d[i]+=n+(nz()*a-n)*c;d[i+1]+=n+(nz()*a-n)*c;d[i+2]+=n+(nz()*a-n)*c}}},
  vign:{n:'Vignette (Randabdunklung)',p:[['a','Stärke (− = aufhellen)',-100,100,45],['r','Größe %',10,100,70],['s','Weichheit %',1,100,60]],f(d,w,h,p){const cxp=w/2,cyp=h/2,R=Math.hypot(cxp,cyp),r0=R*p.r/100*.9,sp=Math.max(1,R*p.s/100),k=p.a/100;for(let y=0;y<h;y++){for(let x=0;x<w;x++){const dist=Math.hypot(x-cxp,y-cyp);let t=(dist-r0)/sp;t=t<0?0:t>1?1:t;t=t*t*(3-2*t);const i=(y*w+x)*4;if(k>=0){const f=1-k*t;d[i]*=f;d[i+1]*=f;d[i+2]*=f}else{const f=-k*t*255;d[i]+=(255-d[i])*(-k*t);d[i+1]+=(255-d[i+1])*(-k*t);d[i+2]+=(255-d[i+2])*(-k*t)}}}}}});
-var _fmX=filterMenu;filterMenu=function(){const a=_fmX();a.push({h:'Neu'},['Körnung / Rauschen hinzufügen…',()=>filterDlg('grain')],['Vignette…',()=>filterDlg('vign')]);return a};
+var _fmX=filterMenu;filterMenu=function(){const a=_fmX();return a};
 
 /* --- Menüs, Tasten --- */
 try{const bi=MENUS['Bild'].findIndex(x=>x&&/Auf Auswahl zuschneiden/.test(x[0]));MENUS['Bild'].splice(bi,0,['Zuschneiden… (Rahmen, Seitenverhältnis, gerade ausrichten)',cropDlg,'C']);

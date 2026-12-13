@@ -110,8 +110,8 @@ body.left #side{border-left:none;border-right:1px solid var(--line)}
 .lr .nm small{display:block;color:var(--dim);font-size:11px}
 .lr .ib{width:34px;min-height:34px}
 .lr.hid canvas{opacity:.35}
-#layerBar{display:flex;justify-content:space-around;padding:6px;border-top:1px solid var(--line);flex:none}
-#layerBar .ib{width:36px;min-height:36px}
+#layerBar{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;padding:6px 4px;border-top:1px solid var(--line);flex:none}
+#layerBar .ib{width:32px;min-height:34px}
 .pop{position:fixed;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px #000a;padding:6px;display:none;min-width:240px;max-height:80vh;overflow-y:auto}
 .pop.show{display:block}
 .mi{display:flex;align-items:center;justify-content:space-between;gap:20px;width:100%;background:none;border:none;text-align:left;min-height:38px;padding:0 12px;border-radius:8px}
@@ -1098,7 +1098,52 @@ async function doUpscale(o){const nw=Math.round(S.w*o.f),nh=Math.round(S.h*o.f);
  S.w=nw;S.h=nh;S.dpi=Math.round(S.dpi*o.f);S.sel=null;auxResize();afterChange(true);fitView();toast((found?'Pixel-Blöcke ('+found+'×'+found+') erkannt und geglättet · ':'')+'Fertig: '+nw+' × '+nh+' px')}
 
 /* ===================== Hintergrund entfernen ===================== */
-function bgMask(d,w,h,tol,soft,shrink){
+/* Automatische Freistellung nach Farbmodell (Art GrabCut): Rand = Hintergrund, Mitte = Motiv, dazwischen entscheiden Farbmodelle + kantenbewusste Glättung */
+var _bgCache={d:null,w:0,h:0,P:null};
+function bgGrab(d,w,h){if(_bgCache.d===d&&_bgCache.w===w&&_bgCache.h===h)return _bgCache.P;
+ const sc=Math.min(1,340/Math.max(w,h)),sw=Math.max(8,Math.round(w*sc)),sh=Math.max(8,Math.round(h*sc)),N=sw*sh;const sm=new Float32Array(N*3),al=new Uint8Array(N);
+ for(let y=0;y<sh;y++){const sy=Math.min(h-1,Math.floor((y+.5)/sc));for(let x=0;x<sw;x++){const sx=Math.min(w-1,Math.floor((x+.5)/sc)),i=(sy*w+sx)*4,p=y*sw+x;sm[p*3]=d[i];sm[p*3+1]=d[i+1];sm[p*3+2]=d[i+2];al[p]=d[i+3]}}
+ /* leichte Glättung gegen Rauschen/Raster */
+ const sm2=new Float32Array(sm);for(let y=1;y<sh-1;y++)for(let x=1;x<sw-1;x++){const p=y*sw+x;for(let c=0;c<3;c++){sm2[p*3+c]=(sm[p*3+c]*4+sm[(p-1)*3+c]+sm[(p+1)*3+c]+sm[(p-sw)*3+c]+sm[(p+sw)*3+c])/8}}
+ const seed=new Int8Array(N);/*1 Motiv, -1 Hintergrund, 0 offen*/const bw=Math.max(2,Math.round(Math.min(sw,sh)*.03));
+ for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const p=y*sw+x;if(al[p]<10||x<bw||y<bw||x>=sw-bw||y>=sh-bw)seed[p]=-1;else{const ex=(x-sw/2)/(sw*.2),ey=(y-sh/2)/(sh*.2);if(ex*ex+ey*ey<1)seed[p]=1}}
+ let P=new Float32Array(N);for(let p=0;p<N;p++)P[p]=seed[p]>0?1:seed[p]<0?0:.5;
+ const pick=(cond,max)=>{const pts=[],step=Math.max(1,Math.floor(N/max));for(let p=0;p<N;p+=step)if(cond(p))pts.push([sm2[p*3],sm2[p*3+1],sm2[p*3+2]]);return pts};
+ const dist=(cs,p)=>{let m=1e9;const r=sm2[p*3],g=sm2[p*3+1],b=sm2[p*3+2];for(const c of cs){const dd=(r-c[0])**2+(g-c[1])**2+(b-c[2])**2;if(dd<m)m=dd}return Math.sqrt(m)};
+ let P0=new Float32Array(N);
+ for(let round=0;round<3;round++){
+  const fgP=pick(p=>seed[p]>0||(round>0&&P[p]>.8),9000),bgP=pick(p=>seed[p]<0||(round>0&&P[p]<.2),9000);if(fgP.length<10||bgP.length<10)break;
+  const cf=bgKMeans(fgP,6),cb=bgKMeans(bgP,6);
+  for(let p=0;p<N;p++){if(seed[p]){P0[p]=seed[p]>0?1:0;continue}const df=dist(cf,p),db=dist(cb,p);P0[p]=1/(1+Math.exp(-(db-df)/26))}
+  /* Mean-Field: Nachbarn mit ähnlicher Farbe ziehen sich an */
+  P.set(P0);const nP=new Float32Array(N),lam=.55,s2=2*20*20;
+  for(let it=0;it<36;it++){for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const p=y*sw+x;if(seed[p]){nP[p]=P[p];continue}let sw_=lam,sv=lam*P0[p];const r=sm2[p*3],g=sm2[p*3+1],b=sm2[p*3+2];
+    if(x>0){const q=p-1,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(x<sw-1){const q=p+1,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(y>0){const q=p-sw,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    if(y<sh-1){const q=p+sw,e=(r-sm2[q*3])**2+(g-sm2[q*3+1])**2+(b-sm2[q*3+2])**2,wt=Math.exp(-e/s2);sw_+=wt;sv+=wt*P[q]}
+    nP[p]=sv/sw_}P.set(nP)}}
+ /* hochskalieren (bilinear) auf Bildgröße */
+ const out=new Float32Array(w*h);for(let y=0;y<h;y++){const fy=Math.max(0,Math.min(sh-1.001,(y+.5)*sc-.5)),y0=fy|0,ty=fy-y0;for(let x=0;x<w;x++){const fx=Math.max(0,Math.min(sw-1.001,(x+.5)*sc-.5)),x0=fx|0,tx=fx-x0,p=y0*sw+x0;out[y*w+x]=(P[p]*(1-tx)+P[p+1]*tx)*(1-ty)+(P[p+sw]*(1-tx)+P[p+sw+1]*tx)*ty}}
+ _bgCache={d,w,h,P:out};return out}
+/* Nachbearbeitung der Maske: Farbmodell-Verfeinerung der Kante, Inseln entfernen, Löcher füllen */
+function bgKMeans(pts,k){if(!pts.length)return[];const cs=[];for(let i=0;i<k;i++)cs.push(pts[Math.floor(i*pts.length/k)].slice());for(let it=0;it<6;it++){const sum=cs.map(()=>[0,0,0,0]);for(const p of pts){let b=0,bd=1e9;for(let j=0;j<cs.length;j++){const c=cs[j],dd=(p[0]-c[0])**2+(p[1]-c[1])**2+(p[2]-c[2])**2;if(dd<bd){bd=dd;b=j}}const s=sum[b];s[0]+=p[0];s[1]+=p[1];s[2]+=p[2];s[3]++}for(let j=0;j<cs.length;j++)if(sum[j][3]){cs[j]=[sum[j][0]/sum[j][3],sum[j][1]/sum[j][3],sum[j][2]/sum[j][3]]}}return cs}
+function bgLabel(a,w,h,fgv){/* 4er-Komponenten: liefert {lab,sizes,touch} */const lab=new Int32Array(w*h),sizes=[0],touch=[0];let n=0;const st=[];for(let s=0;s<w*h;s++){if(lab[s]||((a[s]>127)!==fgv))continue;n++;lab[s]=n;st.length=0;st.push(s);let cnt=0,tb=false;while(st.length){const p=st.pop();cnt++;const x=p%w,y=(p/w)|0;if(x===0||y===0||x===w-1||y===h-1)tb=true;const nb=[x>0?p-1:-1,x<w-1?p+1:-1,y>0?p-w:-1,y<h-1?p+w:-1];for(const q of nb){if(q>=0&&!lab[q]&&((a[q]>127)===fgv)){lab[q]=n;st.push(q)}}}sizes.push(cnt);touch.push(tb)}return{lab,sizes,touch}}
+function bgClean(a,d,w,h,xo){const N=w*h;
+ if(xo.ref>0){const R=Math.max(1,xo.ref|0);for(let pass=0;pass<2;pass++){
+   const t1=new Uint8ClampedArray(N),t2=new Uint8ClampedArray(N);boxBlur1(a,t1,w,h,R,true);boxBlur1(t1,t2,w,h,R,false);
+   const fgP=[],bgP=[],step=Math.max(1,Math.floor(N/24000));for(let p=0;p<N;p+=step){const i=p*4;if(d[i+3]<10)continue;if(t2[p]>=250)fgP.push([d[i],d[i+1],d[i+2]]);else if(t2[p]<=5)bgP.push([d[i],d[i+1],d[i+2]])}
+   if(fgP.length<20||bgP.length<20)break;const cf=bgKMeans(fgP,6),cb=bgKMeans(bgP,6);let ch=0;const nm=new Uint8ClampedArray(a);
+   for(let p=0;p<N;p++){if(t2[p]<6||t2[p]>249)continue;const i=p*4;let df=1e9,db=1e9;for(const c of cf){const dd=(d[i]-c[0])**2+(d[i+1]-c[1])**2+(d[i+2]-c[2])**2;if(dd<df)df=dd}for(const c of cb){const dd=(d[i]-c[0])**2+(d[i+1]-c[1])**2+(d[i+2]-c[2])**2;if(dd<db)db=dd}const v=df<=db*1.15?255:0;if(v!==a[p]){nm[p]=v;ch++}}
+   /* Mehrheitsfilter 3x3 gegen Rauschen */
+   for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const p=y*w+x;if(t2[p]<6||t2[p]>249)continue;let s=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)s+=nm[p+dy*w+dx]>127?1:0;a[p]=s>=5?255:0}
+   for(let p=0;p<N;p++)if(t2[p]>=6&&t2[p]<=249&&(p%w===0||p%w===w-1||p<w||p>=N-w))a[p]=nm[p];if(!ch)break}}
+ if(xo.isl>0){const L=bgLabel(a,w,h,true);let big=0;for(let i=1;i<L.sizes.length;i++)if(L.sizes[i]>big)big=L.sizes[i];const th=big*xo.isl/100;for(let p=0;p<N;p++){const l=L.lab[p];if(l&&L.sizes[l]<th)a[p]=0}}
+ if(xo.hole>0){const L=bgLabel(a,w,h,false);const th=N*xo.hole/100;for(let p=0;p<N;p++){const l=L.lab[p];if(l&&!L.touch[l]&&L.sizes[l]<th)a[p]=255}}}
+function bgMask(d,w,h,tol,soft,shrink,xo){
+ if(xo&&xo.mode==='gc'){const P=bgGrab(d,w,h),thr=.25+tol/100*.5,a=new Uint8ClampedArray(w*h);for(let i=0;i<a.length;i++)a[i]=P[i]>thr?255:0;bgClean(a,d,w,h,xo);
+  if(shrink>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,shrink,true);boxBlur1(t,a,w,h,shrink,false);for(let i=0;i<w*h;i++)a[i]=a[i]>=250?255:0}
+  if(soft>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,soft,true);boxBlur1(t,a,w,h,soft,false)}return{a,n:0}}
  const q=new Map();const add=(i)=>{if(d[i+3]<10)return;const k=(d[i]>>4)<<8|(d[i+1]>>4)<<4|(d[i+2]>>4);q.set(k,(q.get(k)||0)+1)};
  for(let x=0;x<w;x++){add(x*4);add(((h-1)*w+x)*4)}for(let y=0;y<h;y++){add(y*w*4);add((y*w+w-1)*4)}
  const tot=2*(w+h);const cols=[...q.entries()].sort((a,b)=>b[1]-a[1]).filter(e=>e[1]>tot*0.04).slice(0,5).map(([k])=>[((k>>8)&15)*16+8,((k>>4)&15)*16+8,(k&15)*16+8]);
@@ -1108,16 +1153,17 @@ function bgMask(d,w,h,tol,soft,shrink){
  for(let x=0;x<w;x++){push(x,-1);push((h-1)*w+x,-1)}for(let y=0;y<h;y++){push(y*w,-1);push(y*w+w-1,-1)}
  while(st.length){const p=st.pop(),x=p%w,y=(p/w)|0;if(x>0)push(p-1,p);if(x<w-1)push(p+1,p);if(y>0)push(p-w,p);if(y<h-1)push(p+w,p)}
  const a=new Uint8ClampedArray(w*h);for(let i=0;i<w*h;i++)a[i]=reg[i]?0:255;
+ if(xo)bgClean(a,d,w,h,xo);
  if(shrink>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,shrink,true);boxBlur1(t,a,w,h,shrink,false);for(let i=0;i<w*h;i++)a[i]=a[i]>=250?255:0}
  if(soft>0){const t=new Uint8ClampedArray(w*h);boxBlur1(a,t,w,h,soft,true);boxBlur1(t,a,w,h,soft,false)}
  return{a,n:cols.length};
 }
-function applyBgMask(id,o,scale){const{a}=bgMask(id.data,id.width,id.height,o.tol,Math.round(o.soft*scale),Math.round(o.shrink*scale));const d=id.data;for(let i=0;i<a.length;i++){const m=o.inv?255-a[i]:a[i];d[i*4+3]=d[i*4+3]*m/255}return id}
-function bgRemoveDlg(){const l=AL();if(!l)return;const o={tol:30,soft:1,shrink:0,inv:false,asSel:false};const{c:src,s}=previewSrc(520);const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(44vh,380px)'},pv);
+function applyBgMask(id,o,scale){const{a}=bgMask(id.data,id.width,id.height,o.tol,Math.round(o.soft*scale),Math.round(o.shrink*scale),{mode:o.mode,isl:o.isl,hole:o.hole,ref:Math.round((o.ref||0)*scale)});const d=id.data;for(let i=0;i<a.length;i++){const m=o.inv?255-a[i]:a[i];d[i*4+3]=d[i*4+3]*m/255}return id}
+function bgRemoveDlg(){const l=AL();if(!l)return;const o={tol:30,soft:1,shrink:0,inv:false,asSel:false,isl:3,hole:.2,ref:2,mode:'gc'};const{c:src,s}=previewSrc(520);const pv=mk(src.width,src.height);const box=H('div',{class:'prev',style:'height:min(44vh,380px)'},pv);
  const draw=()=>{const id=cx(src).getImageData(0,0,src.width,src.height);applyBgMask(id,o,s);cx(pv).putImageData(id,0,0)};let t;const sch=()=>{clearTimeout(t);t=setTimeout(draw,80)};
- modal('✨ Hintergrund entfernen',[H('div',{style:'color:var(--dim);font-size:13px'},'Erkennt den Hintergrund vom Bildrand aus (am besten bei einfarbigem oder ruhigem Hintergrund). Feinarbeit danach mit Radierer, Magischem Radierer oder Pinsel bei „Transparenz schützen“.'),box,numRow('Toleranz',o,'tol',1,100,1,sch),numRow('Kante weich',o,'soft',0,12,1,sch),numRow('Kante einziehen',o,'shrink',0,12,1,sch),H('div',{class:'fr'},chk('Umkehren (Motiv entfernen)',o,'inv',sch),chk('Nur als Auswahl',o,'asSel'))],
+ modal('✨ Hintergrund entfernen',[H('div',{style:'color:var(--dim);font-size:13px'},'Automatisch: Der Rand zählt als Hintergrund, die Bildmitte als Motiv – das Programm lernt die Farben beider und trennt sie sauber, auch bei Verläufen und Sternen. Das Motiv sollte in der Mitte liegen. Einfarbiger Hintergrund: schnelle Methode für ruhige Flächen. Feinarbeit danach mit Radierer, Magischem Radierer oder Pinsel bei „Transparenz schützen“.'),box,H('div',{class:'fr'},H('label',{},'Erkennung'),tgl([['gc','Automatisch (Farbmodell)'],['flood','Einfarbiger Hintergrund']],o,'mode',sch)),numRow('Toleranz (höher = mehr wird entfernt)',o,'tol',1,100,1,sch),numRow('Kante weich',o,'soft',0,12,1,sch),numRow('Kante einziehen',o,'shrink',0,12,1,sch),numRow('Kleine Inseln entfernen (Sterne, Staub) %',o,'isl',0,40,.5,sch),numRow('Kleine Löcher im Motiv füllen %',o,'hole',0,10,.1,sch),numRow('Kante verfeinern (Farbabgleich) px',o,'ref',0,12,1,sch),H('div',{class:'fr'},chk('Umkehren (Motiv entfernen)',o,'inv',sch),chk('Nur als Auswahl',o,'asSel'))],
   [['Abbrechen'],['Anwenden',()=>busy('Hintergrund wird entfernt…',()=>{tfCommit();const id=l.x.getImageData(0,0,S.w,S.h);
-   if(o.asSel){const r=bgMask(id.data,S.w,S.h,o.tol,o.soft,o.shrink).a;const m=mk(S.w,S.h),mi=cx(m).createImageData(S.w,S.h);for(let i=0;i<r.length;i++){mi.data[i*4]=mi.data[i*4+1]=mi.data[i*4+2]=255;mi.data[i*4+3]=o.inv?255-r[i]:r[i]}cx(m).putImageData(mi,0,0);pushU(docE());setSel(maskToSel(m,o.soft>0));return}
+   if(o.asSel){const r=bgMask(id.data,S.w,S.h,o.tol,o.soft,o.shrink,{mode:o.mode,isl:o.isl,hole:o.hole,ref:o.ref}).a;const m=mk(S.w,S.h),mi=cx(m).createImageData(S.w,S.h);for(let i=0;i<r.length;i++){mi.data[i*4]=mi.data[i*4+1]=mi.data[i*4+2]=255;mi.data[i*4+3]=o.inv?255-r[i]:r[i]}cx(m).putImageData(mi,0,0);pushU(docE());setSel(maskToSel(m,o.soft>0));return}
    pushU([pxE(l.c)]);applyBgMask(id,o,1);l.x.putImageData(id,0,0);afterStroke();toast('Hintergrund entfernt')}),'pri']]);draw()}
 
 /* ===================== Ebenen-Effekte ===================== */
@@ -1466,6 +1512,7 @@ function placement(o,w,h){const[pw,ph]=paperDims(o),m=o.margin,aw=Math.max(10,pw
  if(o.layout==='fit'&&(W>aw||Hh>ah)){const s=Math.min(aw/W,ah/Hh);W*=s;Hh*=s}
  let x=m+(o.align==='tl'?0:(aw-W)/2),y=m+(o.align==='c'?(ah-Hh)/2:0);
  if(o.layout==='orig'&&(W>aw||Hh>ah)){over=true;if(W>aw)x=m;if(Hh>ah)y=m}
+ if(o.layout!=='poster'){x+=+o.ox||0;y+=+o.oy||0}
  if(o.layout==='poster'){x=m;y=m;sx=Math.max(20,aw-o.overlap);sy=Math.max(20,ah-o.overlap);cols=W<=aw?1:Math.ceil((W-o.overlap)/sx);rows=Hh<=ah?1:Math.ceil((Hh-o.overlap)/sy)}
  return{pw,ph,m,aw,ah,W,Hh,x,y,cols,rows,sx,sy,over}}
 function pagesCss(pw,ph){return`@page{size:${pw}mm ${ph}mm;margin:0}.pg{position:relative;width:${pw}mm;height:${ph-0.7}mm;overflow:hidden;page-break-after:always;background:#fff}.pg:last-child{page-break-after:auto}.cl{position:absolute;overflow:hidden}.cl img{position:absolute;display:block;image-rendering:auto;max-width:none}`}
@@ -1589,10 +1636,13 @@ function sheetGeom(o){const L=prodFit(o),k=25.4/L.dpi,items=[];const tw=L.tw*k,t
  else items.push({x:L.m*k,y:L.m*k,w:tw,h:th});return{L,Wmm:L.W*k,Hmm:L.H*k,items}}
 function printDlg(keep){if(!hasDoc())return;
  const o=keep||_prodO||newProdState();_prodO=o;let tab=o.tab||0,prevRes=null,seq=0,t=null;
- const cv=mk(10,10),pgBox=H('div',{class:'ps-pg'},cv),info=H('div',{class:'note'}),setBox=H('div',{class:'ps-set'});
- const clampN=(v,a,b)=>Math.min(b,Math.max(a,v));
+ const cv=mk(10,10),pgBox=H('div',{class:'ps-pg'},cv),_dragPh=0,info=H('div',{class:'note'}),setBox=H('div',{class:'ps-set'});
+ let _dragP=null;const clampN=(v,a,b)=>Math.min(b,Math.max(a,v));
+ cv.style.touchAction='none';cv.style.cursor='move';cv.addEventListener('pointerdown',ev=>{if(o.layout==='poster')return;ev.preventDefault();cv.setPointerCapture(ev.pointerId);_dragP={x:ev.clientX,y:ev.clientY,ox:+o.ox||0,oy:+o.oy||0}});
+ cv.addEventListener('pointermove',ev=>{if(!_dragP||!cv._sc)return;const r=cv.getBoundingClientRect(),k=(parseFloat(cv.style.width)||r.width)/r.width;o.ox=Math.round((_dragP.ox+(ev.clientX-_dragP.x)*k/cv._sc)*2)/2;o.oy=Math.round((_dragP.oy+(ev.clientY-_dragP.y)*k/cv._sc)*2)/2;drawPage()});
+ const dragEnd=()=>{if(_dragP){_dragP=null;refresh()}};cv.addEventListener('pointerup',dragEnd);cv.addEventListener('pointercancel',dragEnd);
  /* ---- Seitenansicht ---- */
- const drawPage=()=>{const G=sheetGeom(o),pg=placement(o,G.Wmm,G.Hmm),sc=Math.min(560/pg.pw,430/pg.ph),Wp=Math.round(pg.pw*sc),Hp=Math.round(pg.ph*sc);cv.width=Wp*2;cv.height=Hp*2;cv.style.width=Wp+'px';cv.style.height=Hp+'px';
+ const drawPage=()=>{const G=sheetGeom(o),pg=placement(o,G.Wmm,G.Hmm),sc=Math.min(560/pg.pw,430/pg.ph),_u=cv._sc=sc,Wp=Math.round(pg.pw*sc),Hp=Math.round(pg.ph*sc);cv.width=Wp*2;cv.height=Hp*2;cv.style.width=Wp+'px';cv.style.height=Hp+'px';
   const g=cx(cv);g.setTransform(2,0,0,2,0,0);g.fillStyle='#fff';g.fillRect(0,0,Wp,Hp);
   g.strokeStyle='#c9ccd3';g.setLineDash([4,3]);g.strokeRect(pg.m*sc,pg.m*sc,pg.aw*sc,pg.ah*sc);g.setLineDash([]);
   const px=pg.x*sc,py=pg.y*sc,fw=pg.W*sc,fh=pg.Hh*sc,k=pg.W/G.Wmm;
@@ -1636,6 +1686,7 @@ function printDlg(keep){if(!hasDoc())return;
   H('div',{class:'fr'},H('label',{},'Seitenaufteilung'),tgl([['fit','Einpassen'],['orig','Originalgröße'],['poster','Poster (Kacheln)']],o,'layout',rerender)),
   ...(o.layout==='poster'?[numRow('Überlappung (mm)',o,'overlap',0,40,1,refresh)]:[]),
   H('div',{class:'fr'},H('label',{},'Position'),tgl([['c','Mitte'],['tc','Oben Mitte'],['tl','Oben links']],o,'align',refresh)),
+  ...(o.layout!=='poster'?[numRow('Bild verschieben seitlich (mm)',o,'ox',-300,300,0.5,refresh),numRow('Bild verschieben hoch/runter (mm)',o,'oy',-400,400,0.5,refresh),H('div',{class:'fr'},H('button',{onclick:()=>{o.ox=0;o.oy=0;rerender()}},'Position zurücksetzen'),H('span',{class:'note'},'Du kannst das Bild auch direkt in der Seitenansicht mit der Maus oder dem Finger verschieben.'))]:[]),
   H('h4',{},'Mehrfachnutzen (Bogen / Rolle)'),
   numRow('Anzahl der Nutzen',o,'n',1,200,1,refresh),numRow('Bogenbreite (cm, 0 = automatisch)',o,'sheet',0,120,1,refresh),numRow('Abstand (mm)',o,'gap',0,40,1,refresh)]};
  const setMode=m=>{Object.assign(o,MODEDEF[m]);o.mode=m;rerender()};
@@ -3129,7 +3180,7 @@ function colorRangeDlg(){if(!hasDoc())return;tfCommit();const src=flatten();cons
 Object.assign(FILTERS,{
  grain:{n:'Körnung / Rauschen hinzufügen',p:[['a','Stärke',0,100,25],['c','Farbrauschen',0,100,0]],f(d,w,h,p){const a=p.a*1.6,c=p.c/100,nz=()=>Math.random()+Math.random()+Math.random()-1.5;for(let i=0;i<d.length;i+=4){const n=nz()*a;d[i]+=n+(nz()*a-n)*c;d[i+1]+=n+(nz()*a-n)*c;d[i+2]+=n+(nz()*a-n)*c}}},
  vign:{n:'Vignette (Randabdunklung)',p:[['a','Stärke (− = aufhellen)',-100,100,45],['r','Größe %',10,100,70],['s','Weichheit %',1,100,60]],f(d,w,h,p){const cxp=w/2,cyp=h/2,R=Math.hypot(cxp,cyp),r0=R*p.r/100*.9,sp=Math.max(1,R*p.s/100),k=p.a/100;for(let y=0;y<h;y++){for(let x=0;x<w;x++){const dist=Math.hypot(x-cxp,y-cyp);let t=(dist-r0)/sp;t=t<0?0:t>1?1:t;t=t*t*(3-2*t);const i=(y*w+x)*4;if(k>=0){const f=1-k*t;d[i]*=f;d[i+1]*=f;d[i+2]*=f}else{const f=-k*t*255;d[i]+=(255-d[i])*(-k*t);d[i+1]+=(255-d[i+1])*(-k*t);d[i+2]+=(255-d[i+2])*(-k*t)}}}}}});
-var _fmX=filterMenu;filterMenu=function(){const a=_fmX();a.push({h:'Neu'},['Körnung / Rauschen hinzufügen…',()=>filterDlg('grain')],['Vignette…',()=>filterDlg('vign')]);return a};
+var _fmX=filterMenu;filterMenu=function(){const a=_fmX();return a};
 
 /* --- Menüs, Tasten --- */
 try{const bi=MENUS['Bild'].findIndex(x=>x&&/Auf Auswahl zuschneiden/.test(x[0]));MENUS['Bild'].splice(bi,0,['Zuschneiden… (Rahmen, Seitenverhältnis, gerade ausrichten)',cropDlg,'C']);
@@ -3260,6 +3311,80 @@ function gradEdit(idx){const base=idx!=null?gAll()[idx]:{n:'Mein Verlauf',s:[[0,
   [['Abbrechen',()=>{setTimeout(()=>palDlg(2),30)}],['Speichern',()=>{const fx={};for(const k of Object.keys(f)){const v=f[k];if(v===true||(typeof v==='number'&&v!==0&&!(k==='rep'&&v===1)))fx[k]=v}const o={n:G.n.trim()||'Mein Verlauf',s:G.s};if(Object.keys(fx).length){const keepKeys=['glAng','glPos','glW','spX','spY','spR','shimAng','shimLen','glSz','iriAng'];for(const k of keepKeys)if(f[k]!=null)fx[k]=f[k];o.fx=fx}
    if(own)GDB.own[idx-GRADS.length]=o;else GDB.own.push(o);gSave();TO.grad.mode='preset';TO.grad.gid=own?idx:GRADS.length+GDB.own.length-1;setTool('grad');renderOpts();setTimeout(()=>palDlg(2),30)},'pri']])}
 try{MANUAL.push(['Verläufe: Metallic, Licht und Schimmer',`<p>Unter <b>Extras → Farbpalette → Verläufe</b> findest du jetzt viele fertige Metall-Verläufe (Gold, Silber gebürstet, Chrom, Kupfer, Roségold, Titan), Hologramm, Perlmutt, Glitzer und Licht-Verläufe. Antippen wählt den Verlauf, dann im Bild ziehen (Verlauf-Werkzeug; Linear, Radial, Kegel, Spiegel).</p><p><b>Selber bauen:</b> „+ Neuer Verlauf“ oder bei einem vorhandenen „kopie/bearbeiten“. Farbstopps setzen und verschieben, dazu Effekte: <i>Wiederholen/Spiegeln</i>, <i>Stufen</i>, <i>Licht-Glanzband</i> mit Winkel, Position und Breite, <i>Lichtpunkt</i>, <i>Randabdunklung</i>, <i>Metallic-Schimmer</i> (gebürstet), <i>Körnung</i>, <i>Glitzer</i> und <i>Regenbogen-Schimmer</i>. „✨ Metall aus Vordergrundfarbe“ baut aus deiner Farbe sofort einen Metall-Verlauf. Die Vorschau zeigt alles live; eigene Verläufe bleiben gespeichert.</p>`])}catch(e){}
+/* ===================== Plastisch / 3D und weitere Farbeffekte ===================== */
+function fbBlur(src,w,h,r){r=Math.max(1,Math.round(r));const a=new Float32Array(src),b=new Float32Array(w*h);for(let pass=0;pass<2;pass++){
+ for(let y=0;y<h;y++){const o=y*w;let sum=0;const div=2*r+1;for(let k=-r;k<=r;k++)sum+=a[o+Math.min(w-1,Math.max(0,k))];for(let x=0;x<w;x++){b[o+x]=sum/div;sum+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+ for(let x=0;x<w;x++){let sum=0;const div=2*r+1;for(let k=-r;k<=r;k++)sum+=b[Math.min(h-1,Math.max(0,k))*w+x];for(let y=0;y<h;y++){a[y*w+x]=sum/div;sum+=b[Math.min(h-1,y+r+1)*w+x]-b[Math.max(0,y-r)*w+x]}}}return a}
+function fbLum(d,n){const L=new Float32Array(n);for(let i=0;i<n;i++){const j=i*4;L[i]=d[j]*.299+d[j+1]*.587+d[j+2]*.114}return L}
+const fbSm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a||1)));return t*t*(3-2*t)};
+function fbHsl(h,s,l){h=((h%360)+360)%360/360;const f=(n)=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1))};return[f(0)*255,f(8)*255,f(4)*255]}
+function fbHue(r,g,b){r/=255;g/=255;b/=255;const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return{h:0,s:0};let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360;return{h,s:d/(1-Math.abs(mx+mn-1)||1)}}
+Object.assign(FILTERS,{
+ plastic:{n:'Plastisch / 3D-Tiefe',p:[['a','Tiefe %',0,100,60],['r','Formgröße',1,100,30],['ang','Lichtrichtung °',0,359,315],['gl','Glanzlichter %',0,100,35],['mc','Mikrokontrast %',0,100,40]],f(d,w,h,p){const n=w*h,L=fbLum(d,n),m=Math.min(w,h),B1=fbBlur(L,w,h,p.r/100*.06*m),B2=fbBlur(L,w,h,Math.max(1,p.r/100*.01*m)),A=p.a/100,lx=Math.cos(p.ang*Math.PI/180),ly=Math.sin(p.ang*Math.PI/180),gl=p.gl/100,mc=p.mc/100;
+  for(let y=0;y<h;y++){const ym=Math.max(0,y-1),yp=Math.min(h-1,y+1);for(let x=0;x<w;x++){const i=y*w+x,xm=Math.max(0,x-1),xp=Math.min(w-1,x+1);const gx=(B2[y*w+xp]-B2[y*w+xm])/2,gy=(B2[yp*w+x]-B2[ym*w+x])/2;const e=-(gx*lx+gy*ly);const det=L[i]-B1[i];
+   const bump=A*(det*.9*(0.4+mc)+e*5);let spec=0;if(gl>0){const t=Math.max(0,det-6)/60*Math.max(0,(L[i]-90))/165;spec=t*t*gl*255*1.4}
+   const j=i*4,add=bump+spec;d[j]+=add;d[j+1]+=add;d[j+2]+=add}}}},
+ hdr:{n:'HDR-Look (Details & Tiefe)',p:[['a','Stärke %',0,100,60],['r','Detailgröße',1,100,25],['sat','Farbkraft %',0,100,25],['lift','Schatten aufhellen %',0,100,25]],f(d,w,h,p){const n=w*h,L=fbLum(d,n),B=fbBlur(L,w,h,p.r/100*.08*Math.min(w,h)),k=p.a/100*.8,sat=1+p.sat/100,lift=p.lift/100;
+  for(let i=0;i<n;i++){let f=Math.pow((L[i]+8)/(B[i]+8),k);f=Math.max(.5,Math.min(2.2,f));const l=L[i]/255,lf=1+lift*(1-l)*(1-l)*.9;const j=i*4;let r=d[j]*f*lf,g=d[j+1]*f*lf,b=d[j+2]*f*lf;const y=r*.299+g*.587+b*.114;d[j]=y+(r-y)*sat;d[j+1]=y+(g-y)*sat;d[j+2]=y+(b-y)*sat}}},
+ gelgloss:{n:'Glanz / Nass-Look (Gel)',p:[['a','Glanz %',0,100,55],['r','Größe',1,100,20],['thr','Schwelle',0,100,55]],f(d,w,h,p){const n=w*h,L=fbLum(d,n),Bs=fbBlur(L,w,h,Math.max(1,p.r/100*.02*Math.min(w,h))),Bl=fbBlur(L,w,h,Math.max(2,p.r/100*.07*Math.min(w,h))),A=p.a/100;
+  for(let i=0;i<n;i++){const t=Math.max(0,Bs[i]-Bl[i])*3+Math.max(0,L[i]-(255*p.thr/100))*.9;const sp=Math.min(255,t)*A*.9;const j=i*4;d[j]+=sp;d[j+1]+=sp;d[j+2]+=sp}}},
+ relief3d:{n:'Relief in Farbe (Tiefenprägung)',p:[['a','Stärke %',0,100,55],['r','Feinheit',1,20,3],['ang','Licht °',0,359,315]],f(d,w,h,p){const n=w*h,L=fbBlur(fbLum(d,n),w,h,p.r),lx=Math.cos(p.ang*Math.PI/180),ly=Math.sin(p.ang*Math.PI/180),A=p.a/100*6;
+  for(let y=0;y<h;y++){const ym=Math.max(0,y-1),yp=Math.min(h-1,y+1);for(let x=0;x<w;x++){const xm=Math.max(0,x-1),xp=Math.min(w-1,x+1);const e=-(((L[y*w+xp]-L[y*w+xm])/2)*lx+((L[yp*w+x]-L[ym*w+x])/2)*ly)*A;const j=(y*w+x)*4;d[j]+=e;d[j+1]+=e;d[j+2]+=e}}}},
+ splitt:{n:'Split-Toning (Schatten/Lichter einfärben)',p:[['hs','Schattenfarbe (Farbton °)',0,359,215],['hl','Lichterfarbe (Farbton °)',0,359,35],['a','Stärke %',0,100,45],['bal','Balance %',10,90,50]],f(d,w,h,p){const S=fbHsl(p.hs,.75,.5),Hh=fbHsl(p.hl,.75,.55),A=p.a/100,b=p.bal/100;for(let i=0;i<d.length;i+=4){const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255,ws=(1-fbSm(0,b,l))*A,wh=fbSm(b,1,l)*A;for(let c=0;c<3;c++){let v=d[i+c];v=v*(1-ws)+S[c]*(v/255*.6+.4)*ws;v=v*(1-wh)+Hh[c]*wh*(.5+v/510);d[i+c]=v}}}},
+ tealorange:{n:'Kino-Look (Teal & Orange)',p:[['a','Stärke %',0,100,60],['con','Kontrast %',0,100,25]],f(d,w,h,p){const A=p.a/100,C=p.con/100;for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2],l=(r*.299+g*.587+b*.114)/255;
+  let R=r+A*((1-l)*(20-r)*.42+l*(255-r)*.22),G=g+A*((1-l)*(120-g)*.38+l*(150-g)*.12),B=b+A*((1-l)*(140-b)*.45+l*(70-b)*.3);
+  const s=(v)=>{const t=v/255,u=t*t*(3-2*t);return(t+(u-t)*C)*255};d[i]=s(R);d[i+1]=s(G);d[i+2]=s(B)}}},
+ bleach:{n:'Bleach-Bypass (Kino, entsättigt & hart)',p:[['a','Stärke %',0,100,70]],f(d,w,h,p){const A=p.a/100,ov=(a,b)=>a<.5?2*a*b:1-2*(1-a)*(1-b);for(let i=0;i<d.length;i+=4){const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255;for(let c=0;c<3;c++){const v=d[i+c]/255;d[i+c]=(v*(1-A)+ov(l,v)*A)*255}}}},
+ crossp:{n:'Kreuzentwicklung (Retro-Film)',p:[['a','Stärke %',0,100,70],['v','Variante (0 grünlich, 1 magenta)',0,1,0]],f(d,w,h,p){const A=p.a/100,v=p.v>=.5;const cu=(t,lo,hi,mid)=>{const s=t*t*(3-2*t);return t+(s-t)*lo+ (mid||0)};for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;let R=cu(r,1.1,0,v?.03:-.02),G=cu(g,.5,0,v?-.04:.05),B=cu(b,-.6,0,v?.06:.0)*(v?.92:.8)+(v?.05:.12);d[i]=(r+(R-r)*A)*255;d[i+1]=(g+(G-g)*A)*255;d[i+2]=(b+(B-b)*A)*255}}},
+ colkey:{n:'Farbe behalten, Rest Schwarz-Weiß',p:[['h','Farbton °',0,359,0],['tol','Toleranz °',5,120,35],['soft','Weich °',1,90,25],['sat','Behaltene Farbe kräftiger %',0,100,20]],f(d,w,h,p){const sat=1+p.sat/100;for(let i=0;i<d.length;i+=4){const hh=fbHue(d[i],d[i+1],d[i+2]);let dh=Math.abs(hh.h-p.h);if(dh>180)dh=360-dh;const k=hh.s<.08?0:1-fbSm(p.tol,p.tol+p.soft,dh);const l=d[i]*.299+d[i+1]*.587+d[i+2]*.114;for(let c=0;c<3;c++){const col=l+(d[i+c]-l)*sat;d[i+c]=l+(col-l)*k}}}},
+ solar:{n:'Solarisation',p:[['thr','Schwelle',0,255,128],['a','Stärke %',0,100,100]],f(d,w,h,p){const A=p.a/100;for(let i=0;i<d.length;i+=4)for(let c=0;c<3;c++){const v=d[i+c],s=v>p.thr?255-v:v;d[i+c]=v+(s*(255/Math.max(1,p.thr<128?(255-p.thr)*0+255:255))-v)*A}}},
+ thermo:{n:'Wärmebild',p:[['a','Stärke %',0,100,100]],f(d,w,h,p){const st=[[0,[10,0,40]],[.2,[40,0,160]],[.4,[160,0,140]],[.6,[240,40,30]],[.8,[255,190,20]],[1,[255,255,230]]],A=p.a/100;for(let i=0;i<d.length;i+=4){const l=(d[i]*.299+d[i+1]*.587+d[i+2]*.114)/255;let k=0;while(k<st.length-2&&l>st[k+1][0])k++;const a=st[k],b=st[k+1],t=Math.max(0,Math.min(1,(l-a[0])/(b[0]-a[0])));for(let c=0;c<3;c++){const v=a[1][c]+(b[1][c]-a[1][c])*t;d[i+c]=d[i+c]+(v-d[i+c])*A}}}},
+ infrared:{n:'Infrarot-Look',p:[['a','Stärke %',0,100,80]],f(d,w,h,p){const A=p.a/100;for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];const R=g*1.15+r*.1,G=r*.5+b*.25+g*.15,B=b*.45+r*.3+g*.1;d[i]+=(R-r)*A;d[i+1]+=(G-g)*A;d[i+2]+=(B-b)*A}}},
+ lomo:{n:'Lomo (Vignette, Farbkraft, Kontrast)',p:[['a','Stärke %',0,100,70],['vig','Vignette %',0,100,55]],f(d,w,h,p){const A=p.a/100,cxp=w/2,cyp=h/2,R=Math.hypot(cxp,cyp);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255,l=r*.299+g*.587+b*.114;const sa=1+A*.7;let R2=l+(r-l)*sa,G2=l+(g-l)*sa,B2=l+(b-l)*sa;const s=t=>{t=Math.max(0,Math.min(1,t));return t+(t*t*(3-2*t)-t)*A*1.1};R2=s(R2)*(1+.04*A);G2=s(G2);B2=s(B2)*(1-.06*A);const dist=Math.hypot(x-cxp,y-cyp)/R,vg=1-fbSm(.35,1.05,dist)*p.vig/100*.9;d[i]=R2*vg*255;d[i+1]=G2*vg*255;d[i+2]=B2*vg*255}}}
+});
+var _fmAA=filterMenu;filterMenu=function(){const a=_fmAA();a.push({h:'Plastisch / 3D'});for(const k of['plastic','hdr','gelgloss','relief3d'])a.push([FILTERS[k].n+'…',()=>filterDlg(k)]);a.push({h:'Farbeffekte'});for(const k of['splitt','tealorange','bleach','crossp','colkey','solar','thermo','infrared','lomo'])a.push([FILTERS[k].n+'…',()=>filterDlg(k)]);return a};
+try{MANUAL.push(['Plastisch machen und Farbeffekte',`<p><b>Filter → Plastisch / 3D:</b> <i>Plastisch / 3D-Tiefe</i> lässt flache Bilder räumlich wirken (Formen werden wie von einer Lichtquelle angestrahlt, mit Mikrokontrast und Glanzlichtern). <i>HDR-Look</i> holt Details und Tiefe heraus, <i>Glanz / Nass-Look</i> setzt Gel-Lichter, <i>Relief in Farbe</i> prägt die Struktur ein. Tipp: erst Plastisch mit 50–70 %, dann bei Bedarf HDR.</p><p><b>Filter → Farbeffekte:</b> Split-Toning, Kino-Look (Teal & Orange), Bleach-Bypass, Kreuzentwicklung, Farbe behalten (Rest Schwarz-Weiß), Solarisation, Wärmebild, Infrarot und Lomo.</p>`])}catch(e){}
+/* ===================== PDF speichern und laden ===================== */
+function pdfBuild(pages){/* pages:[{jpg:Uint8Array,w,h,wpt,hpt}] */
+ const enc=new TextEncoder(),parts=[],offs=[];let len=0;const push=b=>{if(typeof b==='string')b=enc.encode(b);parts.push(b);len+=b.length};
+ const obj=(n,body)=>{offs[n]=len;push(n+' 0 obj\n');if(typeof body==='string')push(body);else body.forEach(push);push('\nendobj\n')};
+ push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');const N=pages.length;const kids=pages.map((_,i)=>(4+i*3)+' 0 R').join(' ');
+ obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,`<< /Type /Pages /Count ${N} /Kids [${kids}] >>`);obj(3,'<< /Producer (DTM Kreativ-Studio) >>');
+ pages.forEach((p,i)=>{const pn=4+i*3,cn=pn+1,im=pn+2,cs=`q ${p.wpt.toFixed(2)} 0 0 ${p.hpt.toFixed(2)} 0 0 cm /Im0 Do Q`;
+  obj(pn,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.wpt.toFixed(2)} ${p.hpt.toFixed(2)}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${cn} 0 R >>`);
+  obj(cn,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
+  obj(im,[`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`,p.jpg,'\nendstream'])});
+ const xr=len,tot=4+N*3;push(`xref\n0 ${tot}\n0000000000 65535 f \n`);for(let n=1;n<tot;n++)push(String(offs[n]).padStart(10,'0')+' 00000 n \n');
+ push(`trailer\n<< /Size ${tot} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xr}\n%%EOF\n`);return new Blob(parts,{type:'application/pdf'})}
+async function pdfSaveDlg(){
+ if(!hasDoc())return;tfCommit();const o={q:92,bg:true,dpi:S.dpi||300,fit:'doc',pw:210,ph:297};
+ modal('Als PDF speichern',[H('div',{class:'note'},'Das ganze Bild (alle sichtbaren Ebenen) wird als PDF-Seite gespeichert. Die Seitengröße richtet sich nach der Auflösung (dpi), so druckt das PDF in der richtigen Größe.'),
+  H('div',{class:'fr'},H('label',{},'Seite'),tgl([['doc','Bildgröße'],['a4','A4 (Bild einpassen)'],['a3','A3 (Bild einpassen)']],o,'fit')),
+  numRow('Auflösung (dpi)',o,'dpi',50,1200,1),numRow('JPEG-Qualität %',o,'q',50,100,1),
+  H('div',{class:'fr'},chk('Weißer Hintergrund (statt transparent)',o,'bg'))],
+  [['Abbrechen'],['Speichern',async()=>{await busy('PDF wird erstellt…',async()=>{await sleep(30);const c=flatten(o.bg?'#fff':'#fff');
+   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',o.q/100));const jpg=new Uint8Array(await blob.arrayBuffer());let wpt=c.width/o.dpi*72,hpt=c.height/o.dpi*72,w=c.width,h=c.height;
+   if(o.fit!=='doc'){const P=o.fit==='a3'?[297,420]:[210,297],port=c.height>=c.width,pw=(port?P[0]:P[1])/25.4*72,ph=(port?P[1]:P[0])/25.4*72;const s=Math.min(pw*.94/wpt,ph*.94/hpt,1e9);const iw=wpt*s,ih=hpt*s;
+    /* Bild auf Seite zentrieren: Seite als Bild mit weißem Rand */
+    const k=Math.min(pw*.94/c.width,ph*.94/c.height);const pc=mk(Math.round(pw/72*o.dpi),Math.round(ph/72*o.dpi)),pg=cx(pc);pg.fillStyle='#fff';pg.fillRect(0,0,pc.width,pc.height);
+    const dw=iw/72*o.dpi,dh=ih/72*o.dpi;pg.drawImage(c,(pc.width-dw)/2,(pc.height-dh)/2,dw,dh);const b2=await new Promise(r=>pc.toBlob(r,'image/jpeg',o.q/100));
+    const j2=new Uint8Array(await b2.arrayBuffer());download(pdfBuild([{jpg:j2,w:pc.width,h:pc.height,wpt:pw,hpt:ph}]),(S.name||'Bild')+'.pdf');return}
+   download(pdfBuild([{jpg,w,h,wpt,hpt}]),(S.name||'Bild')+'.pdf')})},'pri']])}
+/* PDF laden ohne Android: eingebettete JPEG-Seiten (auch eigene PDFs, Scans) auslesen; sonst PDF.js falls vorhanden */
+async function pdfExtractJpegs(buf){const u=new Uint8Array(buf),dec=new TextDecoder('latin1'),res=[];const txt=dec.decode(u);let pos=0;
+ while(true){const i=txt.indexOf('/DCTDecode',pos);if(i<0)break;const st=txt.indexOf('stream',i);if(st<0)break;let a=st+6;if(txt[a]==='\r')a++;if(txt[a]==='\n')a++;const en=txt.indexOf('endstream',a);if(en<0)break;
+  let b=en;while(b>a&&(txt[b-1]==='\n'||txt[b-1]==='\r'))b--;if(u[a]===0xFF&&u[a+1]===0xD8)res.push(u.slice(a,b));pos=en}return res}
+async function pdfLoadFile(f){try{await busy('PDF wird gelesen…',async()=>{const buf=await f.arrayBuffer();let files=[];
+  if(window.pdfjsLib){const pdf=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;for(let p=1;p<=pdf.numPages;p++){const pg=await pdf.getPage(p),vp=pg.getViewport({scale:200/72}),c=mk(Math.round(vp.width),Math.round(vp.height));await pg.render({canvasContext:cx(c),viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/png'));files.push(new File([b],f.name.replace(/\.pdf$/i,'')+' S'+p+'.png',{type:'image/png'}))}}
+  else{const js=await pdfExtractJpegs(buf);js.forEach((j,i)=>files.push(new File([j],f.name.replace(/\.pdf$/i,'')+' S'+(i+1)+'.jpg',{type:'image/jpeg'})))}
+  if(!files.length){toast('In diesem PDF wurden keine Bildseiten gefunden (nur Text/Vektor-PDFs gehen in der Android-App oder mit PDF-Modul).');return}
+  await loadImages(files,hasDoc()?'layers':files.length>1?'collage':'new')})}catch(e){toast('PDF konnte nicht gelesen werden: '+(e.message||e))}}
+window.pdfOpen=function(){const A=window.AndroidBridge;if(A&&A.pickPdf){A.pickPdf();return}const i=H('input',{type:'file',accept:'application/pdf,.pdf',style:'display:none'});document.body.append(i);i.onchange=()=>{const f=i.files[0];i.remove();if(f)pdfLoadFile(f)};i.click()};
+MENUS['Datei'].splice(Math.max(0,MENUS['Datei'].findIndex(x=>/^PDF öffnen/.test(x[0])))+1,0,['Als PDF speichern…',()=>pdfSaveDlg()]);
+if(typeof buildMenubar==='function')try{buildMenubar()}catch(e){}
+/* PDF per Drag&Drop */
+document.addEventListener('drop',ev=>{const f=[...(ev.dataTransfer&&ev.dataTransfer.files||[])].find(x=>/pdf/i.test(x.type)||/\.pdf$/i.test(x.name));if(f&&!(window.AndroidBridge&&window.AndroidBridge.pickPdf)){ev.preventDefault();ev.stopPropagation();pdfLoadFile(f)}},true);
+try{MANUAL.push(['PDF speichern und laden',`<p><b>Datei → Als PDF speichern…</b> erzeugt ein PDF in der richtigen Druckgröße (aus dpi) – auch eingepasst auf A4/A3. <b>Datei → PDF öffnen…</b> lädt PDF-Seiten als Bild (in der Android-App mit dem System-Renderer; am PC/Mac PDFs mit Bildseiten, z. B. Scans oder hier gespeicherte PDFs). Du kannst PDFs auch ins Fenster ziehen.</p>`])}catch(e){}
 
 </script>
 </body>

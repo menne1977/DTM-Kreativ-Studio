@@ -49,3 +49,10 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - Epson-Wartung liest zusätzlich Tintenstände, Seitenzähler, Status und weitere Werte aus.
 - DTF-RIP: Weiß-Aufbau (Silhouette, Sparsam, Nur Weiß aus Bild), Passermarken, Tintenverbrauch schätzen, Testbild.
 - Verläufe: 21 neue Vorlagen (Metallic, Hologramm, Glitzer, Licht) und Editor mit Licht-, Schimmer-, Glitzer-, Wiederholen- und Stufen-Effekten.
+
+## Neu (Dezember)
+- Hintergrund entfernen: automatische Erkennung (Farbmodell Rand/Mitte), Inseln/Löcher/Kantenverfeinerung
+- Plastisch/3D-Tiefe, HDR-Look, Gel-Glanz, Relief; Farbeffekte (Split-Toning, Teal & Orange, Bleach, Kreuzentwicklung, Farbe behalten, Solarisation, Wärmebild, Infrarot, Lomo)
+- Als PDF speichern / PDF laden (Android nativ, PC/Mac Bildseiten)
+- Druck: Bild per Maus oder mm-Eingabe verschieben
+- Ebenen-Leiste bricht um, nichts mehr abgeschnitten
