@@ -56,3 +56,7 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - Als PDF speichern / PDF laden (Android nativ, PC/Mac Bildseiten)
 - Druck: Bild per Maus oder mm-Eingabe verschieben
 - Ebenen-Leiste bricht um, nichts mehr abgeschnitten
+- Lineal (px/mm/cm), Mitte-Anzeige (waagerecht/senkrecht), Bildgröße & Lage in mm/cm/px
+- Scannen / Kamera (Foto, Dokument, S/W) direkt als Bild oder Ebene
+- Presse: Richtwerte (Sublimation, DTF, HTV aus Herstellerangaben), Notizzettel, Stoppuhr/Timer
+- Chrom/Metall- und Gummi-Effekt; Reset-Hilfe für andere Drucker-Hersteller
