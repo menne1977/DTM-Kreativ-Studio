@@ -60,3 +60,4 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - Scannen / Kamera (Foto, Dokument, S/W) direkt als Bild oder Ebene
 - Presse: Richtwerte (Sublimation, DTF, HTV aus Herstellerangaben), Notizzettel, Stoppuhr/Timer
 - Chrom/Metall- und Gummi-Effekt; Reset-Hilfe für andere Drucker-Hersteller
+- Schneideplotter (Extras): Schnittkontur aus Bild mit Offset, Verschweißen, Entgitterungsrahmen, Spiegeln, Überschnitt; Passermarken, Anschnitt; Export SVG, DXF, HPGL

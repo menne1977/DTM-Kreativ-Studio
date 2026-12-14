@@ -1,0 +1,95 @@
+/* ===================== Schneideplotter: Schnittkontur, Offset, Verschweißen, Passermarken, Anschnitt, Export (SVG, DXF, HPGL) ===================== */
+var PLT={paths:[],frame:null,show:true,info:null};
+const pltCfg={src:'layer',white:false,thr:40,off:1.5,weld:0.8,outer:true,minA:4,tol:0.12,frame:0,mirror:false,over:0.4,passes:1,force:80,speed:20,origin:'motiv'};
+try{Object.assign(pltCfg,JSON.parse(localStorage.getItem('dtm_plt')||'{}'))}catch(e){}
+const pltSave=()=>{try{localStorage.setItem('dtm_plt',JSON.stringify(pltCfg))}catch(e){}};
+/* Chamfer-Abstand (5-7-11), Ergebnis in Pixeln */
+function pltDT(tgt,w,h){const INF=1e9,d=new Float32Array(w*h);for(let i=0;i<d.length;i++)d[i]=tgt[i]?0:INF;
+ const rel=(x,y,i,dx,dy,c)=>{const xx=x+dx,yy=y+dy;if(xx<0||yy<0||xx>=w||yy>=h)return;const v=d[yy*w+xx]+c;if(v<d[i])d[i]=v};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(d[i]===0)continue;rel(x,y,i,-1,0,5);rel(x,y,i,-1,-1,7);rel(x,y,i,0,-1,5);rel(x,y,i,1,-1,7);rel(x,y,i,-2,-1,11);rel(x,y,i,-1,-2,11);rel(x,y,i,1,-2,11);rel(x,y,i,2,-1,11)}
+ for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const i=y*w+x;if(d[i]===0)continue;rel(x,y,i,1,0,5);rel(x,y,i,1,1,7);rel(x,y,i,0,1,5);rel(x,y,i,-1,1,7);rel(x,y,i,2,1,11);rel(x,y,i,1,2,11);rel(x,y,i,-1,2,11);rel(x,y,i,-2,1,11)}
+ for(let i=0;i<d.length;i++)d[i]=d[i]>=INF?1e6:d[i]/5;return d}
+function pltSD(m,w,h){const n=w*h,inv=new Uint8Array(n);let any=0;for(let i=0;i<n;i++){inv[i]=m[i]?0:1;any|=m[i]}if(!any){return new Float32Array(n).fill(-1e6)}
+ const dOut=pltDT(inv,w,h),dIn=pltDT(m,w,h),sd=new Float32Array(n);for(let i=0;i<n;i++)sd[i]=m[i]?Math.min(1e6,dOut[i])-.5:-(dIn[i]-.5);return sd}
+function pltMaskFrom(o){const s=Math.min(1,2400/Math.max(S.w,S.h)),w=Math.max(8,Math.round(S.w*s)),h=Math.max(8,Math.round(S.h*s)),c=mk(w,h),g=cx(c);
+ const srcs=o.src==='all'?S.layers.filter(x=>x.vis):[AL()];for(const q of srcs){g.globalAlpha=q.op;g.drawImage(q.c,0,0,w,h)}const d=g.getImageData(0,0,w,h).data,m=new Uint8Array(w*h),thr=Math.round(o.thr/100*255);
+ for(let i=0;i<w*h;i++){const j=i*4;let on=d[j+3]>thr;if(on&&o.white&&d[j]>238&&d[j+1]>238&&d[j+2]>238)on=false;m[i]=on?1:0}return{m,w,h,s}}
+function pltComponents(m,w,h,target,minPx,fillSmall){/* entfernt kleine Komponenten des Werts target */const lab=new Int32Array(w*h),st=new Int32Array(w*h);let k=0;const keep=[];
+ for(let p=0;p<w*h;p++){if(m[p]!==target||lab[p])continue;k++;let sp=0,cnt=0;st[sp++]=p;lab[p]=k;const mem=[];while(sp){const q=st[--sp];cnt++;mem.push(q);const x=q%w,y=(q/w)|0;
+  if(x>0&&m[q-1]===target&&!lab[q-1]){lab[q-1]=k;st[sp++]=q-1}if(x<w-1&&m[q+1]===target&&!lab[q+1]){lab[q+1]=k;st[sp++]=q+1}if(y>0&&m[q-w]===target&&!lab[q-w]){lab[q-w]=k;st[sp++]=q-w}if(y<h-1&&m[q+w]===target&&!lab[q+w]){lab[q+w]=k;st[sp++]=q+w}}
+  if(cnt<minPx){for(const q of mem)m[q]=1-target}}}
+function pltFillHoles(m,w,h){const out=new Uint8Array(w*h),st=new Int32Array(w*h);let sp=0;const push=p=>{if(!m[p]&&!out[p]){out[p]=1;st[sp++]=p}};for(let x=0;x<w;x++){push(x);push((h-1)*w+x)}for(let y=0;y<h;y++){push(y*w);push(y*w+w-1)}
+ while(sp){const q=st[--sp],x=q%w,y=(q/w)|0;if(x>0)push(q-1);if(x<w-1)push(q+1);if(y>0)push(q-w);if(y<h-1)push(q+w)}for(let i=0;i<w*h;i++)if(!m[i]&&!out[i])m[i]=1}
+function pltTrace(f,w,h){/* f: Float32 (w*h), >0 = innen; liefert Schleifen [[x,y]...] */const W=w+2,H2=h+2,F=new Float32Array(W*H2).fill(-1);for(let y=0;y<h;y++)for(let x=0;x<w;x++)F[(y+1)*W+x+1]=f[y*w+x]||-1e-6;
+ const adj=new Map(),link=(a,b)=>{let A=adj.get(a);if(!A)adj.set(a,A=[]);A.push(b);let B=adj.get(b);if(!B)adj.set(b,B=[]);B.push(a)};
+ const T=(x,y)=>(y*W+x)*2,Bt=(x,y)=>((y+1)*W+x)*2,L=(x,y)=>(y*W+x)*2+1,R=(x,y)=>(y*W+x+1)*2+1;
+ for(let y=0;y<H2-1;y++)for(let x=0;x<W-1;x++){const i=y*W+x,a=F[i]>0,b=F[i+1]>0,c=F[i+W+1]>0,d=F[i+W]>0,idx=(a?8:0)|(b?4:0)|(c?2:0)|(d?1:0);if(idx===0||idx===15)continue;
+  switch(idx){case 1:case 14:link(L(x,y),Bt(x,y));break;case 2:case 13:link(Bt(x,y),R(x,y));break;case 3:case 12:link(L(x,y),R(x,y));break;case 4:case 11:link(T(x,y),R(x,y));break;case 6:case 9:link(T(x,y),Bt(x,y));break;case 7:case 8:link(T(x,y),L(x,y));break;
+   case 5:{const cen=(F[i]+F[i+1]+F[i+W]+F[i+W+1])>0;if(cen){link(T(x,y),L(x,y));link(Bt(x,y),R(x,y))}else{link(T(x,y),R(x,y));link(L(x,y),Bt(x,y))}break}
+   case 10:{const cen=(F[i]+F[i+1]+F[i+W]+F[i+W+1])>0;if(cen){link(T(x,y),R(x,y));link(L(x,y),Bt(x,y))}else{link(T(x,y),L(x,y));link(Bt(x,y),R(x,y))}break}}}
+ const pt=id=>{const p=id>>1,y=(p/W)|0,x=p%W;if(id&1){const t=F[p]/(F[p]-F[p+W]);return[x-1,y-1+t]}const t=F[p]/(F[p]-F[p+1]);return[x-1+t,y-1]};
+ const seen=new Set(),loops=[];for(const [s] of adj){if(seen.has(s))continue;const loop=[];let prev=-1,cur=s;while(cur!==undefined&&!seen.has(cur)){seen.add(cur);loop.push(pt(cur));const nb=adj.get(cur);let nxt=nb[0]!==prev&&!seen.has(nb[0])?nb[0]:(nb.length>1&&!seen.has(nb[1])?nb[1]:undefined);prev=cur;cur=nxt}if(loop.length>=3)loops.push(loop)}
+ return loops}
+function pltSimplify(pts,tol){const n=pts.length;if(n<4)return pts;const dist=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;if(!l)return Math.hypot(p[0]-a[0],p[1]-a[1]);const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
+ const dp=(a,b,keep)=>{const st=[[a,b]];while(st.length){const[i,j]=st.pop();let m=-1,mi=-1;for(let k=i+1;k<j;k++){const dd=dist(pts[k],pts[i],pts[j%n]);if(dd>m){m=dd;mi=k}}if(m>tol){keep[mi]=1;st.push([i,mi],[mi,j])}}};
+ let far=0,fd=-1;for(let k=1;k<n;k++){const dd=Math.hypot(pts[k][0]-pts[0][0],pts[k][1]-pts[0][1]);if(dd>fd){fd=dd;far=k}}const keep=new Uint8Array(n);keep[0]=1;keep[far]=1;dp(0,far,keep);
+ const rest=pts.slice(far).concat([pts[0]]);const keep2=new Uint8Array(n);/* zweite Hälfte */const pts2=pts;const st=[[far,n]];while(st.length){const[i,j]=st.pop();let m=-1,mi=-1;for(let k=i+1;k<j;k++){const dd=dist(pts2[k],pts2[i],pts2[j%n]);if(dd>m){m=dd;mi=k}}if(m>tol){keep[mi]=1;st.push([i,mi],[mi,j])}}
+ const out=[];for(let k=0;k<n;k++)if(keep[k])out.push(pts[k]);return out}
+const pltArea=p=>{let a=0;for(let i=0,j=p.length-1;i<p.length;j=i++)a+=(p[j][0]+p[i][0])*(p[j][1]-p[i][1]);return Math.abs(a/2)};
+async function pltCompute(o){const t0=performance.now();const {m,w,h,s}=pltMaskFrom(o),ppmm=(S.dpi||72)/25.4*s;let mask=m;
+ if(o.weld>0){const r=o.weld*ppmm;let sd=pltSD(mask,w,h),m1=new Uint8Array(w*h);for(let i=0;i<m1.length;i++)m1[i]=sd[i]+r>0?1:0;sd=pltSD(m1,w,h);const m2=new Uint8Array(w*h);for(let i=0;i<m2.length;i++)m2[i]=sd[i]-r>0?1:0;mask=m2}
+ if(o.outer)pltFillHoles(mask,w,h);if(o.minA>0)pltComponents(mask,w,h,1,Math.round(o.minA*ppmm*ppmm),true);
+ const sd=pltSD(mask,w,h),offPx=o.off*ppmm;for(let i=0;i<sd.length;i++)sd[i]+=offPx;
+ let loops=pltTrace(sd,w,h);const tolPx=Math.max(.35,o.tol*ppmm);const paths=[];for(const lp of loops){const a=pltArea(lp);if(a<Math.max(6,o.minA*ppmm*ppmm*.25))continue;const sp=pltSimplify(lp,tolPx).map(p=>[p[0]/s,p[1]/s]);if(sp.length>=3)paths.push({pts:sp,a:a/(s*s)})}
+ paths.sort((a,b)=>a.a-b.a);let frame=null;if(o.frame>0&&paths.length){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of paths)for(const q of p.pts){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}const mg=o.frame/25.4*(S.dpi||72);frame=[[x0-mg,y0-mg],[x1+mg,y0-mg],[x1+mg,y1+mg],[x0-mg,y1+mg]]}
+ let len=0;const dpmm=(S.dpi||72)/25.4;for(const p of paths){for(let i=0;i<p.pts.length;i++){const a=p.pts[i],b=p.pts[(i+1)%p.pts.length];len+=Math.hypot(a[0]-b[0],a[1]-b[1])/dpmm}}if(frame)len+=2*((frame[1][0]-frame[0][0])+(frame[2][1]-frame[1][1]))/dpmm;
+ PLT.paths=paths;PLT.frame=frame;PLT.info={n:paths.length,len,ms:Math.round(performance.now()-t0),nodes:paths.reduce((s,p)=>s+p.pts.length,0)};dirty();return PLT.info}
+/* Überlagerung auf dem Bild */
+var _ovPl=ovDraw;ovDraw=function(){_ovPl();if(!PLT.show||(!PLT.paths.length&&!PLT.frame)||!hasDoc())return;const g=ovr.getContext('2d'),z=S.zoom,ox=S.vx,oy=S.vy;g.save();g.setTransform(DPR,0,0,DPR,0,0);g.lineJoin='round';
+ const draw=(pts)=>{g.beginPath();pts.forEach((p,i)=>i?g.lineTo(ox+p[0]*z,oy+p[1]*z):g.moveTo(ox+p[0]*z,oy+p[1]*z));g.closePath();g.stroke()};
+ g.lineWidth=2.4;g.strokeStyle='rgba(255,255,255,.85)';for(const p of PLT.paths)draw(p.pts);if(PLT.frame)draw(PLT.frame);g.lineWidth=1.2;g.strokeStyle='#ff2d55';g.setLineDash([]);for(const p of PLT.paths)draw(p.pts);if(PLT.frame){g.strokeStyle='#00c2ff';draw(PLT.frame)}g.restore()};
+/* Exporte */
+function pltShapes(o){/* Schnittpfade in mm, Spiegeln/Ursprung angewendet; Rückgabe {paths:[[x,y]..], W,H} */const dpmm=(S.dpi||72)/25.4;let P=PLT.paths.map(p=>p.pts.map(q=>[q[0]/dpmm,q[1]/dpmm]));if(PLT.frame)P.push(PLT.frame.map(q=>[q[0]/dpmm,q[1]/dpmm]));
+ const over=o.over||0;P=P.map(p=>{if(over<=0)return p;const q=p.slice();q.push(p[0]);let rem=over,i=0;while(rem>0&&i<p.length-1){const a=q[q.length-1],b=p[i+1];const l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<=rem){q.push(b);rem-=l;i++}else{q.push([a[0]+(b[0]-a[0])*rem/l,a[1]+(b[1]-a[1])*rem/l]);rem=0}}return q});
+ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of P)for(const q of p){x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}
+ if(o.mirror)P=P.map(p=>p.map(q=>[x0+x1-q[0],q[1]]));
+ let dx=0,dy=0,H=S.h/dpmm,W=S.w/dpmm;if(o.origin==='motiv'){dx=-x0;dy=-y0;W=x1-x0;H=y1-y0}P=P.map(p=>p.map(q=>[q[0]+dx,q[1]+dy]));return{P,W,H}}
+function pltSvg(o){const {P,W,H}=pltShapes(o);const d=P.map(p=>'M'+p.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+(o.over>0?'':'Z')).join(' ');
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W.toFixed(3)}mm" height="${H.toFixed(3)}mm" viewBox="0 0 ${W.toFixed(3)} ${H.toFixed(3)}">\n<path d="${d}" fill="none" stroke="#ff0000" stroke-width="0.1"/>\n</svg>\n`}
+function pltDxf(o){const {P}=pltShapes(o);let s='0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n';for(const p of P){const cl=!(o.over>0);s+='0\nPOLYLINE\n8\nCUT\n62\n1\n66\n1\n70\n'+(cl?1:0)+'\n';for(const q of p)s+='0\nVERTEX\n8\nCUT\n10\n'+q[0].toFixed(4)+'\n20\n'+(-q[1]).toFixed(4)+'\n';s+='0\nSEQEND\n8\nCUT\n'}return s+'0\nENDSEC\n0\nEOF\n'}
+function pltHpgl(o){const {P,H}=pltShapes(o);const u=v=>Math.round(v*40);/* 0,025 mm */let s='IN;\nSP1;\nFS'+Math.max(1,Math.round(o.force))+';\nVS'+Math.max(1,Math.round(o.speed))+';\n';
+ for(let k=0;k<Math.max(1,o.passes);k++)for(const p of P){s+='PU'+u(p[0][0])+','+u(H-p[0][1])+';\nPD'+p.slice(1).concat(o.over>0?[]:[p[0]]).map(q=>u(q[0])+','+u(H-q[1])).join(',')+';\n'}return s+'PU0,0;\nSP0;\n'}
+function pltExport(kind){if(!PLT.paths.length){toast('Erst „Kontur berechnen“');return}const nm=(S.name||'Schnitt').replace(/[^\w\- äöüÄÖÜß]/g,'');
+ if(kind==='svg')download(new Blob([pltSvg(pltCfg)],{type:'image/svg+xml'}),nm+' Schnitt.svg');else if(kind==='dxf')download(new Blob([pltDxf(pltCfg)],{type:'application/dxf'}),nm+' Schnitt.dxf');else download(new Blob([pltHpgl(pltCfg)],{type:'text/plain'}),nm+' Schnitt.plt');toast('Schnittdatei gespeichert')}
+/* Passermarken (Crop-Marks) */
+function cropMarksDlg(){if(!hasDoc())return;const o={len:6,th:.5,mg:8,sq:true,sqs:3};const dpmm=(S.dpi||72)/25.4;
+ modal('Passermarken (Print & Cut)',[H('div',{class:'note'},'Fügt Schnittmarken an den vier Ecken des Blattes ein (eigene Ebene). Plotter mit optischer Markenerkennung (z. B. Graphtec, Roland) lesen Marken in der Anleitung ihres Programms – Länge und Abstand dort nachsehen und hier einstellen. Silhouette Studio und Cricut Design Space erzeugen ihre eigenen Marken in ihrer Software; für diese bitte nur die Schnittdatei (SVG/DXF) exportieren.'),
+  numRow('Markenlänge (mm)',o,'len',2,30,.5),numRow('Strichstärke (mm)',o,'th',.1,2,.1),numRow('Abstand vom Blattrand (mm)',o,'mg',2,40,.5),H('div',{class:'fr'},chk('Ausgefülltes Quadrat in der Ecke oben links',o,'sq'))],
+  [['Abbrechen'],['Einfügen',()=>{const l=addLayer('Passermarken');if(!l)return;const g=l.x,m=o.mg*dpmm,L=o.len*dpmm,t=Math.max(1,o.th*dpmm);g.fillStyle='#000';const W=S.w,Hh=S.h;
+   const corner=(cx_,cy_,sx,sy)=>{g.fillRect(Math.min(cx_,cx_+sx*L),cy_-t/2,L,t);g.fillRect(cx_-t/2,Math.min(cy_,cy_+sy*L),t,L)};
+   corner(m,m,1,1);corner(W-m,m,-1,1);corner(m,Hh-m,1,-1);corner(W-m,Hh-m,-1,-1);if(o.sq){const q=o.sqs*dpmm;g.fillRect(m-q-t,m-q-t,q,q)}afterChange(true);toast('Passermarken eingefügt')},'pri']])}
+/* Anschnitt (Print Bleed): Rand der Ebene nach außen verlängern */
+function bleedDlg(){if(!hasDoc())return;const o={mm:2};modal('Anschnitt (Print Bleed)',[H('div',{class:'note'},'Verlängert die Farben am Rand deines Bildes nach außen. So bleibt nach dem Konturschnitt kein weißer Rand, auch wenn der Schnitt minimal abweicht. Danach die Schnittkontur auf dem ursprünglichen Rand lassen.'),numRow('Anschnitt (mm)',o,'mm',.5,8,.5)],
+  [['Abbrechen'],['Anwenden',async()=>{await busy('Anschnitt wird berechnet…',async()=>{const l=AL(),bb=ccBBox(true,'layer');if(!bb){toast('Ebene ist leer');return}const n=Math.max(1,Math.round(o.mm/25.4*(S.dpi||72))),x0=Math.max(0,Math.floor(bb.x-n-1)),y0=Math.max(0,Math.floor(bb.y-n-1)),x1=Math.min(S.w,Math.ceil(bb.x+bb.w+n+1)),y1=Math.min(S.h,Math.ceil(bb.y+bb.h+n+1)),w=x1-x0,h=y1-y0;
+    pushU([pxE(l.c)]);const id=l.x.getImageData(x0,y0,w,h),d=id.data;let src=new Uint8ClampedArray(d);for(let it=0;it<n;it++){const nx=new Uint8ClampedArray(src);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;if(src[i+3]>200)continue;let r=0,g=0,b=0,c=0;const t=(xx,yy)=>{if(xx<0||yy<0||xx>=w||yy>=h)return;const j=(yy*w+xx)*4;if(src[j+3]>200){r+=src[j];g+=src[j+1];b+=src[j+2];c++}};t(x-1,y);t(x+1,y);t(x,y-1);t(x,y+1);t(x-1,y-1);t(x+1,y-1);t(x-1,y+1);t(x+1,y+1);if(c){nx[i]=r/c;nx[i+1]=g/c;nx[i+2]=b/c;nx[i+3]=255}}src=nx}
+    d.set(src);l.x.putImageData(id,x0,y0);afterChange(true);toast('Anschnitt eingefügt')})},'pri']])}
+/* Hauptdialog */
+function plotterDlg(){if(!hasDoc())return;tfCommit();const o=pltCfg,stat=H('div',{class:'note',style:'min-height:2.6em'},PLT.info?pltInfoTxt():'Noch keine Kontur berechnet.'),pv=mk(300,200);pv.style.cssText='width:100%;max-width:340px;border:1px solid var(--line);border-radius:8px;background:#fff';
+ const drawPv=()=>{const g=cx(pv),k=Math.min(300/S.w,200/S.h);pv.width=Math.round(S.w*k);pv.height=Math.round(S.h*k);const q=cx(pv);q.fillStyle='#fff';q.fillRect(0,0,pv.width,pv.height);q.globalAlpha=.55;try{q.drawImage(flatten('#fff'),0,0,pv.width,pv.height)}catch(e){}q.globalAlpha=1;q.strokeStyle='#ff2d55';q.lineWidth=1.2;for(const p of PLT.paths){q.beginPath();p.pts.forEach((a,i)=>i?q.lineTo(a[0]*k,a[1]*k):q.moveTo(a[0]*k,a[1]*k));q.closePath();q.stroke()}if(PLT.frame){q.strokeStyle='#00c2ff';q.beginPath();PLT.frame.forEach((a,i)=>i?q.lineTo(a[0]*k,a[1]*k):q.moveTo(a[0]*k,a[1]*k));q.closePath();q.stroke()}};
+ function pltInfoTxt(){const i=PLT.info,mins=i.len/(Math.max(1,o.speed)*10)*Math.max(1,o.passes)/60;return i.n+' Schnittlinien · '+i.nodes+' Punkte · Schnittlänge '+(i.len/10).toFixed(1)+' cm · ca. '+(mins<1?Math.round(mins*60)+' s':mins.toFixed(1)+' min')+' Schneidezeit (Rechenzeit '+i.ms+' ms)'}
+ const run=async()=>{pltSave();await busy('Schnittkontur wird berechnet…',async()=>{await sleep(20);const i=await pltCompute(o);stat.textContent=pltInfoTxt()});drawPv()};
+ drawPv();
+ const body=[H('div',{class:'note'},'Aus dem Bild (Umriss der Ebene) wird eine Schnittlinie. Weiße Hintergründe vorher freistellen (Hintergrund entfernen) oder „Weiß ignorieren“ einschalten. Die Linie siehst du rot im Bild.'),
+  H('div',{class:'fr'},H('label',{},'Quelle'),tgl([['layer','Aktive Ebene'],['all','Alle sichtbaren Ebenen']],o,'src')),H('div',{class:'fr'},chk('Weiß als leer behandeln (Papier-Hintergrund)',o,'white')),
+  numRow('Alpha-Schwelle %',o,'thr',1,99,1),numRow('Versatz (mm): + weiter außen, − innen',o,'off',-10,15,.1),numRow('Verschweißen (mm): Lücken/Buchstaben verbinden',o,'weld',0,6,.1),
+  H('div',{class:'fr'},chk('Nur Außenkontur (Löcher nicht schneiden)',o,'outer')),numRow('Kleine Teile entfernen (mm²)',o,'minA',0,200,1),numRow('Genauigkeit (mm, kleiner = mehr Punkte)',o,'tol',.02,1,.02),
+  H('div',{class:'fr'},H('button',{class:'pri',onclick:run},'Kontur berechnen'),H('button',{onclick:()=>{PLT.show=!PLT.show;dirty();toast(PLT.show?'Kontur sichtbar':'Kontur ausgeblendet')}},'Im Bild ein/aus'),H('button',{onclick:()=>{PLT.paths=[];PLT.frame=null;PLT.info=null;dirty();stat.textContent='Kontur gelöscht.';drawPv()}},'Löschen')),pv,stat,
+  H('h4',{},'Schneiden'),numRow('Entgitterungsrahmen (mm Abstand, 0 = aus)',o,'frame',0,30,.5),numRow('Überschnitt (mm, gegen Eckenreste)',o,'over',0,3,.1),numRow('Durchgänge',o,'passes',1,5,1),numRow('Kraft (g) – Richtwert Vinyl 60–100 gf (Roland), immer Probeschnitt',o,'force',10,500,5),numRow('Geschwindigkeit (cm/s)',o,'speed',1,100,1),
+  H('div',{class:'fr'},chk('Spiegeln (für Folie von der Rückseite, z. B. Flex)',o,'mirror')),H('div',{class:'fr'},H('label',{},'Nullpunkt'),tgl([['motiv','Ecke des Motivs'],['blatt','Blattecke']],o,'origin')),
+  H('h4',{},'Ausgabe'),H('div',{class:'fr'},H('button',{onclick:()=>{pltSave();pltExport('svg')}},'SVG (Cricut, Silhouette Designer, Inkscape)'),H('button',{onclick:()=>{pltSave();pltExport('dxf')}},'DXF (Silhouette Basic, CAD)'),H('button',{onclick:()=>{pltSave();pltExport('hpgl')}},'HPGL / PLT (Roland, Graphtec u. a.)')),
+  H('div',{class:'fr'},H('button',{onclick:()=>cropMarksDlg()},'Passermarken…'),H('button',{onclick:()=>bleedDlg()},'Anschnitt…')),
+  H('div',{class:'note'},'Cricut Design Space nimmt SVG zum Schneiden an. Silhouette Studio: DXF geht in allen Ausgaben, SVG erst ab Designer Edition. Roland und Graphtec lesen oft HPGL/DXF über ihr eigenes Programm. Direktes Senden an den Plotter ist nicht eingebaut – du lädst die Datei im Programm deines Plotters.')];
+ modal('Schneideplotter: Schnittkontur & Export',body,[['Schließen',()=>pltSave()]]);$('#modal').classList.add('wide')}
+/* ---- Menüs & Handbuch ---- */
+try{MENUS['Extras'].push('-',['Schneideplotter: Schnittkontur & Export…',()=>plotterDlg()],['Schnittkontur ein/aus',()=>{PLT.show=!PLT.show;dirty()}]);buildMenubar()}catch(e){console.error(e)}
+try{MANUAL.push(['Schneideplotter (Kontur, Offset, Print & Cut, Export)',`<p>Extras → <b>Schneideplotter</b>. Das Programm erzeugt aus dem Umriss deines Bildes eine Schnittlinie (Offset außen/innen, Buchstaben und Lücken verschweißen, kleine Teile entfernen, optional Entgitterungsrahmen und Spiegeln) und speichert sie als SVG, DXF oder HPGL.</p><p>Das können die Programme der Hersteller – und das ist hier drin: Kontur aus Bild (Silhouette „Trace“, Cricut „Contour/Flatten“), Offset, Weld, Print &amp; Cut (Passermarken/Anschnitt), Schneidbedingungen Kraft/Geschwindigkeit/Durchgänge/Überschnitt (Roland CutStudio, Graphtec Cutting Master), Entgitterungslinien (CutStudio) und Spiegeln. Nicht enthalten: direktes Ansteuern des Plotters per USB und Kachelung großer Motive.</p><p>Cricut und Silhouette erzeugen ihre Passermarken selbst; dafür die Schnittdatei dort laden. Bei Roland/Graphtec mit Markenerkennung Passermarken hier einfügen und Maße aus deren Anleitung übernehmen.</p>`])}catch(e){}
