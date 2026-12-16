@@ -397,6 +397,8 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return ""; }
         }
         @JavascriptInterface public String epUdp(String host, int port, String b64, int timeout, boolean bc) { return ep().udp(host, port, b64, timeout, bc); }
+        @JavascriptInterface public String httpRaw(String method, String url, String body, int timeout) { return Escl.http(method, url, body, timeout); }
+        @JavascriptInterface public String esclFind() { return Escl.find(); }
         @JavascriptInterface public String epUsbList() { return ep().usbList(); }
         @JavascriptInterface public String epUsbOpen(String id, int idx) { return ep().usbOpen(id, idx); }
         @JavascriptInterface public int epUsbWrite(String b64, int timeout) { return ep().usbWrite(b64, timeout); }

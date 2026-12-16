@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('dtmDesktop', {
   getPrinters: () => ipcRenderer.invoke('dtm:printers'),
   printImage: (opts) => ipcRenderer.invoke('dtm:print', opts),
   udp: (o) => ipcRenderer.invoke('dtm:udp', o),
+  http: (o) => ipcRenderer.invoke('dtm:http', o),
+  esclFind: () => ipcRenderer.invoke('dtm:esclFind'),
   usbList: () => ipcRenderer.invoke('dtm:usbList'),
   usbOpen: (id, idx) => ipcRenderer.invoke('dtm:usbOpen', { id, idx }),
   usbWrite: (b64, timeout) => ipcRenderer.invoke('dtm:usbWrite', { b64, timeout }),

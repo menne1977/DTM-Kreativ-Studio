@@ -61,3 +61,5 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - Presse: Richtwerte (Sublimation, DTF, HTV aus Herstellerangaben), Notizzettel, Stoppuhr/Timer
 - Chrom/Metall- und Gummi-Effekt; Reset-Hilfe für andere Drucker-Hersteller
 - Schneideplotter (Extras): Schnittkontur aus Bild mit Offset, Verschweißen, Entgitterungsrahmen, Spiegeln, Überschnitt; Passermarken, Anschnitt; Export SVG, DXF, HPGL
+- Text-Automatik (Haken): Textebenen werden beim Ziehen/Verkleinern und bei Bildgrößen-Änderung scharf neu berechnet
+- Scannen vom Drucker (eSCL/AirScan) in PC- und Android-App, Suche im Netzwerk, Auflegeglas/Einzug

@@ -115,6 +115,9 @@ ipcMain.handle('dtm:print', async (e, o) => {
 
 // ---------- Epson-Wartung: UDP (SNMP) und USB-Rohzugriff ----------
 const dgram = require('dgram');
+const escl = require('./escl');
+ipcMain.handle('dtm:http', (e, o) => escl.request(o));
+ipcMain.handle('dtm:esclFind', () => escl.find());
 ipcMain.handle('dtm:udp', (e, o) => new Promise(res => {
   const out = []; let done = false;
   const s = dgram.createSocket('udp4');
