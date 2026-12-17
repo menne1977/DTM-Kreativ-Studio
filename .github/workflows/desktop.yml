@@ -97,3 +97,19 @@ jobs:
             - Mac: `…-mac-arm64` (M1/M2/M3/M4) oder `…-mac-x64` (Intel), als .dmg (bzw. .zip: entpacken und in „Programme“ ziehen)
             Die Programme sind nicht signiert: Windows zeigt „Weitere Informationen → Trotzdem ausführen“, auf dem Mac Rechtsklick → Öffnen.
           files: out/*
+
+      - name: Windows-Dateien auch an die neueste APK-Version hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          REL=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq '[.[]|select(.tag_name|test("^v[0-9]"))][0]|[.id,.tag_name]|@tsv')
+          ID=$(echo "$REL" | cut -f1); TAG=$(echo "$REL" | cut -f2)
+          echo "Neueste APK-Version: $TAG"
+          if [ -n "$ID" ]; then
+            for f in out/*.exe; do
+              N=$(basename "$f")
+              OLD=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq ".[]|select(.name==\"$N\")|.id")
+              [ -n "$OLD" ] && gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$OLD"
+              gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$ID/assets?name=$N" -H "Content-Type: application/octet-stream" --input "$f" >/dev/null
+            done
+          fi
