@@ -44,7 +44,11 @@ async function find(extraPrefixes) {
   const worker = async () => {
     while (idx < jobs.length) {
       const ip = jobs[idx++];
-      const r = await request({ url: 'http://' + ip + '/eSCL/ScannerCapabilities', timeout: 700 });
+      let r = { status: 0 };
+      for (const o of ['http://' + ip, 'https://' + ip]) {
+        r = await request({ url: o + '/eSCL/ScannerCapabilities', timeout: 900 });
+        if (r.status === 200) break;
+      }
       if (r.status === 200) {
         const t = Buffer.from(r.b64, 'base64').toString('utf8');
         if (/ScannerCapabilities/.test(t)) {

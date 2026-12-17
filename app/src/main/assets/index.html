@@ -3684,16 +3684,27 @@ async function esclHttp(method,url,body,timeout){timeout=timeout||15000;const D=
 const b64txt=b=>{try{return decodeURIComponent(escape(atob(b||'')))}catch(e){return''}};
 async function esclFind(){const D=window.dtmDesktop,A=window.AndroidBridge;if(D&&D.esclFind)return await D.esclFind();if(A&&A.esclFind){const t=await new Promise(r=>setTimeout(()=>r(A.esclFind()),0));try{return JSON.parse(t)}catch(e){return[]}}return[]}
 const ESCL_PAPER={a4:[2480,3508],letter:[2550,3300],foto:[1181,1772],a5:[1748,2480],full:null};
-async function esclScan(ip,st,prog){ip=String(ip||'').trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');if(!ip)throw new Error('Bitte IP-Adresse des Druckers eingeben');
- const roots=['/eSCL','/escl'];let base=null,caps='';for(const rt of roots){const r=await esclHttp('GET','http://'+ip+rt+'/ScannerCapabilities',null,6000);if(r.status===200){base='http://'+ip+rt;caps=b64txt(r.b64);break}}
- if(!base)throw new Error('Kein Scanner unter '+ip+' gefunden (eSCL/AirScan). Ist der Drucker ein Multifunktionsgerät und im selben WLAN?');
+const esclMode=()=>window.dtmDesktop?'PC-App':window.AndroidBridge?'Android-App':'Browser';
+// Probiert alle üblichen Adressen: http/https, Port 80/443/8080, /eSCL und /escl; folgt Weiterleitungen
+async function esclProbe(ip){ip=String(ip||'').trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');const log=[];if(!ip)return{log,error:'Bitte IP-Adresse des Druckers eingeben'};
+ const origins=['http://'+ip,'https://'+ip,'http://'+ip+':8080','https://'+ip+':8443'];
+ for(const o of origins)for(const rt of ['/eSCL','/escl']){let url=o+rt+'/ScannerCapabilities';
+  for(let hop=0;hop<3;hop++){const r=await esclHttp('GET',url,null,3500);
+   if(r.error){log.push(url.replace(/\/ScannerCapabilities$/,'')+' → '+r.error);break}
+   if(r.status===200&&/ScannerCapabilities/.test(b64txt(r.b64))){const u=new URL(url);return{base:u.origin+rt,caps:b64txt(r.b64),log}}
+   if([301,302,307,308].includes(r.status)&&r.location){try{url=new URL(r.location,url).href;if(!/ScannerCapabilities/.test(url))break;continue}catch(e){}}
+   log.push(url.replace(/\/ScannerCapabilities$/,'')+' → Status '+r.status);break}}
+ return{log,error:'Unter '+ip+' antwortet kein Scanner (eSCL/AirScan).'}}
+async function esclScan(ip,st,prog){prog&&prog('Verbinde mit dem Drucker…');const pr=await esclProbe(ip);
+ let base=pr.base,caps=pr.caps||'';
+ if(!base)throw new Error(pr.error+(esclMode()==='Browser'?' Im Browser ist der Zugriff auf den Drucker nicht erlaubt – bitte die PC-App (Windows/Mac) oder die Android-App nehmen.':' Geprüft: '+pr.log.slice(0,4).join('; ')+'. Ist der Drucker an, im selben WLAN, und AirScan/Scannen über Netzwerk am Gerät aktiv?'));
  const src=st.source==='feeder'?'Feeder':'Platen';const blk=new RegExp('<scan:'+src+'(?:Input)?Caps>([\\s\\S]*?)</scan:'+src+'(?:Input)?Caps>').exec(caps);const mx=(blk?blk[1]:caps);
  if(st.source==='feeder'&&!blk)throw new Error('Dieser Drucker meldet keinen Dokumenteneinzug');
  const mw=+((/<scan:MaxWidth>(\d+)/.exec(mx)||[])[1])||2550,mh=+((/<scan:MaxHeight>(\d+)/.exec(mx)||[])[1])||3507;let [w,h]=ESCL_PAPER[st.paper]||[mw,mh];w=Math.min(w,mw);h=Math.min(h,mh);
  const xml=`<?xml version="1.0" encoding="UTF-8"?><scan:ScanSettings xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm" xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03"><pwg:Version>2.0</pwg:Version><pwg:ScanRegions><pwg:ScanRegion><pwg:Height>${h}</pwg:Height><pwg:ContentRegionUnits>escl:ThreeHundredthsOfInches</pwg:ContentRegionUnits><pwg:Width>${w}</pwg:Width><pwg:XOffset>0</pwg:XOffset><pwg:YOffset>0</pwg:YOffset></pwg:ScanRegion></pwg:ScanRegions><scan:InputSource>${src}</scan:InputSource><scan:ColorMode>${st.color==='gray'?'Grayscale8':'RGB24'}</scan:ColorMode><scan:XResolution>${st.dpi}</scan:XResolution><scan:YResolution>${st.dpi}</scan:YResolution><pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat></scan:ScanSettings>`;
  let job=null;for(let t=0;t<6;t++){prog&&prog('Scan wird gestartet…');const r=await esclHttp('POST',base+'/ScanJobs',xml,15000);if(r.error)throw new Error(r.error);if(r.status===201||r.status===200){job=r.location;break}if(r.status===503){await sleep(1500);continue}throw new Error('Der Drucker lehnt den Scan ab (Status '+r.status+')')}
  if(!job)throw new Error('Der Drucker ist beschäftigt – bitte später erneut versuchen');
- const jurl=/^https?:/i.test(job)?job:'http://'+ip+(job.startsWith('/')?'':'/')+job;const pages=[];
+ const jurl=(()=>{const bo=new URL(base).origin;try{const u=new URL(job,base+'/');return bo+u.pathname.replace(/\/$/,'')}catch(e){return bo+(job.startsWith('/')?'':'/')+job}})();const pages=[];
  for(let n=0;n<(st.source==='feeder'?50:1);n++){let got=null;for(let t=0;t<90;t++){prog&&prog(n?'Seite '+(n+1)+' wird gescannt…':'Der Drucker scannt…');const r=await esclHttp('GET',jurl+'/NextDocument',null,120000);if(r.error)throw new Error(r.error);
    if(r.status===200){got=r.b64;break}if(r.status===503||r.status===409){await sleep(1000);continue}if(r.status===404)break;throw new Error('Scan fehlgeschlagen (Status '+r.status+')')}
   if(!got)break;const bin=atob(got),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);pages.push(new Blob([u],{type:'image/jpeg'}))}
@@ -3702,7 +3713,12 @@ async function esclScan(ip,st,prog){ip=String(ip||'').trim().replace(/^https?:\/
 function printerScanDlg(){if(!hasDoc()&&0)return;let ip='';try{ip=localStorage.getItem('dtm_escl_ip')||''}catch(e){}
  const o={ip,dpi:300,color:'rgb',source:'platen',paper:'a4',mode:'doc',crop:true,into:hasDoc()?'layer':'new'};const info=H('div',{class:'note'},'Der Drucker (Multifunktionsgerät) muss im selben WLAN/Netzwerk sein. Das Scannen läuft über das Standardverfahren „AirScan / eSCL“ (viele Epson, Canon, HP, Brother).');
  const inp=H('input',{value:ip,placeholder:'IP-Adresse, z. B. 192.168.178.45',style:'width:210px',oninput:e=>o.ip=e.target.value});const list=H('div',{style:'display:flex;gap:6px;flex-wrap:wrap'});
- const find=async()=>{info.textContent='Suche Scanner im Netzwerk … (kann bis zu 30 s dauern)';list.innerHTML='';const r=await esclFind();if(!r.length){info.textContent='Kein Scanner gefunden. IP-Adresse manuell eingeben (am Drucker im Netzwerk-Menü zu sehen) oder prüfen, ob AirScan am Gerät aktiv ist. In der Web-Version geht das Suchen nicht.';return}
+ const find=async()=>{list.innerHTML='';const typed=String(inp.value||o.ip||'').trim();o.ip=typed;
+  if(typed){info.textContent='Prüfe '+typed+' (http/https, alle üblichen Pfade) …';const pr=await esclProbe(typed);
+   if(pr.base){const nm=(/<pwg:MakeAndModel>([^<]*)</.exec(pr.caps)||[])[1]||typed;info.textContent='✓ Scanner gefunden: '+nm+' ('+pr.base+'). Jetzt unten „Scannen“ drücken.';return}
+   info.textContent=pr.error+(esclMode()==='Browser'?' Du bist im Browser – dort darf die Seite nicht auf den Drucker zugreifen. Bitte PC-App (Windows/Mac) oder Android-App benutzen.':' Geprüft: '+pr.log.slice(0,4).join('; ')+'. Tipp: am Drucker/Epson-Menü AirScan aktivieren, Drucker neu starten, gleiche IP prüfen. Ohne IP im Feld sucht „Suchen“ das ganze Netzwerk.');return}
+  if(esclMode()==='Browser'){info.textContent='Im Browser kann nicht gesucht werden. Bitte PC-App (Windows/Mac) oder Android-App benutzen.';return}
+  info.textContent='Suche Scanner im Netzwerk … (kann bis zu 40 s dauern)';const r=await esclFind();if(!r.length){info.textContent='Kein Scanner im Netzwerk gefunden. IP-Adresse des Druckers eintippen (am Drucker im Netzwerk-Menü) und nochmal „Suchen“ drücken.';return}
   info.textContent=r.length+' Scanner gefunden – antippen:';r.forEach(x=>list.append(H('button',{onclick:()=>{o.ip=x.ip;inp.value=x.ip}},x.name+' ('+x.ip+')')));if(r.length===1){o.ip=r[0].ip;inp.value=o.ip}};
  const go=async()=>{try{localStorage.setItem('dtm_escl_ip',o.ip)}catch(e){}let pages;try{await busy('Scannen …',async()=>{pages=await esclScan(o.ip,o,t=>{try{$('#busyTxt').textContent=t}catch(e){}})})}catch(e){info.textContent='Fehler: '+(e.message||e);return}
   if(!pages||!pages.length){info.textContent='Kein Bild erhalten';return}

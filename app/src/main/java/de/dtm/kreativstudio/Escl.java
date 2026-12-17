@@ -11,6 +11,13 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.URL;
+import java.security.cert.X509Certificate;
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -29,11 +36,29 @@ public class Escl {
         return bo.toByteArray();
     }
 
+    /** Drucker nutzen selbstsignierte Zertifikate – im lokalen Netz akzeptieren. */
+    private static void trustAll(HttpsURLConnection h) {
+        try {
+            TrustManager[] tm = new TrustManager[]{new X509TrustManager() {
+                public void checkClientTrusted(X509Certificate[] c, String a) { }
+                public void checkServerTrusted(X509Certificate[] c, String a) { }
+                public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+            }};
+            SSLContext sc = SSLContext.getInstance("TLS");
+            sc.init(null, tm, new java.security.SecureRandom());
+            h.setSSLSocketFactory(sc.getSocketFactory());
+            h.setHostnameVerifier(new HostnameVerifier() {
+                public boolean verify(String host, SSLSession s) { return true; }
+            });
+        } catch (Exception e) { /* ignorieren */ }
+    }
+
     public static String http(String method, String urlS, String body, int timeout) {
         HttpURLConnection c = null;
         try {
             URL u = new URL(urlS);
             c = (HttpURLConnection) u.openConnection();
+            if (c instanceof HttpsURLConnection) trustAll((HttpsURLConnection) c);
             c.setConnectTimeout(timeout);
             c.setReadTimeout(timeout);
             c.setRequestMethod(method);
@@ -89,6 +114,10 @@ public class Escl {
                         try {
                             String r = http("GET", "http://" + ip + "/eSCL/ScannerCapabilities", null, 800);
                             JSONObject j = new JSONObject(r);
+                            if (j.optInt("status") != 200) {
+                                r = http("GET", "https://" + ip + "/eSCL/ScannerCapabilities", null, 900);
+                                j = new JSONObject(r);
+                            }
                             if (j.optInt("status") == 200) {
                                 String t = new String(Base64.decode(j.optString("b64"), Base64.DEFAULT), "UTF-8");
                                 if (t.contains("ScannerCapabilities")) {
