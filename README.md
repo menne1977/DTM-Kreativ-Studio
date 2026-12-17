@@ -64,3 +64,4 @@ Die HTML-Datei `web/DTM Kreativ-Studio.html` läuft auch ohne App im HTML-Viewer
 - Text-Automatik (Haken): Textebenen werden beim Ziehen/Verkleinern und bei Bildgrößen-Änderung scharf neu berechnet
 - Scannen vom Drucker (eSCL/AirScan) in PC- und Android-App, Suche im Netzwerk, Auflegeglas/Einzug
 - Scannen vom Drucker: probiert jetzt http und https (Port 80/443/8080), folgt Weiterleitungen, akzeptiert Druckerzertifikate; „Suchen“ prüft die eingetippte IP und zeigt die genaue Ursache.
+- Scannen unter Windows auch über den installierten Scannertreiber (WIA, Windows-Scandialog), falls der Drucker kein AirScan kann.

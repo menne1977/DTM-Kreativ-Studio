@@ -118,6 +118,18 @@ const dgram = require('dgram');
 const escl = require('./escl');
 ipcMain.handle('dtm:http', (e, o) => escl.request(o));
 ipcMain.handle('dtm:esclFind', () => escl.find());
+// Windows: Scannen über den installierten Scannertreiber (WIA) – zeigt den Windows-Scandialog
+ipcMain.handle('dtm:wiaScan', () => new Promise(res => {
+  if (process.platform !== 'win32') return res({ error: 'WIA gibt es nur unter Windows.' });
+  const out = path.join(os.tmpdir(), 'dtm_wia_' + Date.now() + '.jpg');
+  const ps = "$ErrorActionPreference='Stop';try{$cd=New-Object -ComObject WIA.CommonDialog;$img=$cd.ShowAcquireImage(1,1,131072,'{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}',$false,$true,$false);if($img -eq $null){'CANCEL';exit}$img.SaveFile('" + out.replace(/'/g, "''") + "');'OK'}catch{'ERR '+$_.Exception.Message}";
+  require('child_process').execFile('powershell.exe', ['-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-Command', ps], { timeout: 600000, windowsHide: false }, (err, so, se) => {
+    const t = String(so || '').trim();
+    if (/^OK/m.test(t) && fs.existsSync(out)) { const b = fs.readFileSync(out).toString('base64'); try { fs.unlinkSync(out); } catch (e) {} return res({ b64: b }); }
+    if (/CANCEL/.test(t)) return res({ cancel: true });
+    res({ error: (t.replace(/^ERR\s*/, '') || String(se || (err && err.message) || 'Kein Scanner über Windows-Treiber gefunden')).slice(0, 300) });
+  });
+}));
 ipcMain.handle('dtm:udp', (e, o) => new Promise(res => {
   const out = []; let done = false;
   const s = dgram.createSocket('udp4');

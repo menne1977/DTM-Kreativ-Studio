@@ -66,9 +66,13 @@ function printerScanDlg(){if(!hasDoc()&&0)return;let ip='';try{ip=localStorage.g
   info.textContent='Suche Scanner im Netzwerk … (kann bis zu 40 s dauern)';const r=await esclFind();if(!r.length){info.textContent='Kein Scanner im Netzwerk gefunden. IP-Adresse des Druckers eintippen (am Drucker im Netzwerk-Menü) und nochmal „Suchen“ drücken.';return}
   info.textContent=r.length+' Scanner gefunden – antippen:';r.forEach(x=>list.append(H('button',{onclick:()=>{o.ip=x.ip;inp.value=x.ip}},x.name+' ('+x.ip+')')));if(r.length===1){o.ip=r[0].ip;inp.value=o.ip}};
  const go=async()=>{try{localStorage.setItem('dtm_escl_ip',o.ip)}catch(e){}let pages;try{await busy('Scannen …',async()=>{pages=await esclScan(o.ip,o,t=>{try{$('#busyTxt').textContent=t}catch(e){}})})}catch(e){info.textContent='Fehler: '+(e.message||e);return}
-  if(!pages||!pages.length){info.textContent='Kein Bild erhalten';return}
+  await finish(pages)};
+ const finish=async pages=>{  if(!pages||!pages.length){info.textContent='Kein Bild erhalten';return}
   await busy('Scan wird verbessert …',async()=>{let first=true;for(let i=0;i<pages.length;i++){const im=await createImageBitmap(pages[i]);const c=mk(im.width,im.height);cx(c).drawImage(im,0,0);const r=scanEnhance(c,o.mode,o.crop);await scanInsert(r,Object.assign({},o,{into:(i>0||o.into==='layer')&&hasDoc()?'layer':'new'}),'Druckerscan '+(i+1))}});closeModal()};
- modal('Scannen vom Drucker',[info,H('div',{class:'fr'},H('label',{},'Drucker'),inp,H('button',{onclick:find},'🔍 Suchen')),list,
+ const wia=async()=>{let r;try{r=await window.dtmDesktop.wiaScan()}catch(e){info.textContent='Fehler: '+(e.message||e);return}
+  if(r.cancel){info.textContent='Scan abgebrochen.';return}if(r.error){info.textContent='Windows-Scan fehlgeschlagen: '+r.error;return}
+  const bin=atob(r.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await finish([new Blob([u],{type:'image/jpeg'})])};
+ modal('Scannen vom Drucker',[info,H('div',{class:'fr'},H('label',{},'Drucker'),inp,H('button',{onclick:find},'🔍 Suchen')),list,(window.dtmDesktop&&window.dtmDesktop.wiaScan?H('div',{class:'fr'},H('button',{class:'pri',onclick:wia},'🖥 Über Windows-Scannertreiber scannen (Epson Scan)')):H('span')),
   H('div',{class:'fr'},H('label',{},'Auflösung'),tgl([[150,'150'],[300,'300'],[600,'600']],o,'dpi')),H('div',{class:'fr'},H('label',{},'Farbe'),tgl([['rgb','Farbe'],['gray','Graustufen']],o,'color')),
   H('div',{class:'fr'},H('label',{},'Vorlage'),tgl([['platen','Auflegeglas'],['feeder','Einzug (mehrere Seiten)']],o,'source')),H('div',{class:'fr'},H('label',{},'Größe'),tgl([['a4','A4'],['a5','A5'],['letter','Letter'],['foto','Foto 10×15'],['full','Ganze Fläche']],o,'paper')),
   H('div',{class:'fr'},H('label',{},'Art'),tgl([['photo','Foto (unverändert)'],['doc','Dokument (Licht ausgleichen)'],['bw','Schwarz-Weiß-Scan']],o,'mode')),H('div',{class:'fr'},chk('Ränder automatisch zuschneiden',o,'crop')),H('div',{class:'fr'},H('label',{},'Einfügen als'),tgl([['new','Neues Bild'],['layer','Ebene im Bild']],o,'into'))],
